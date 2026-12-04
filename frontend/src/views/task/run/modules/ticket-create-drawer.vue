@@ -2,6 +2,7 @@
 import { computed, reactive, ref, shallowRef, watch } from 'vue';
 import {
   fetchAddTaskTicket,
+  fetchGameOpsBootstrap,
   fetchGetGatewayList,
   fetchGetHostList,
   fetchGetNotificationTemplate,
@@ -21,10 +22,12 @@ interface Props {
   visible: boolean;
   /** 编辑目标；null 表示新增 */
   editTicket?: Api.Jobs.TaskTicketRecord | null;
+  initialZoneTargets?: Api.Jobs.TaskTicketZoneTargets;
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  editTicket: null
+  editTicket: null,
+  initialZoneTargets: undefined
 });
 
 const emit = defineEmits<{
@@ -95,6 +98,87 @@ const inputVars = ref<Record<string, unknown>>({});
 const selectedVersion = computed(() => versions.value.find(item => item.id === form.version));
 
 const schemaFields = computed(() => getSchemaFields(selectedVersion.value));
+const zoneMode = computed(() => selectedVersion.value?.targetSelectorSchema?.kind === 'zone');
+const versionOptions = computed(() =>
+  props.initialZoneTargets
+    ? versions.value.filter(version => version.targetSelectorSchema?.kind === 'zone')
+    : versions.value
+);
+const gameProjects = shallowRef<Api.GameOps.Project[]>([]);
+const gameZones = shallowRef<Api.GameOps.Zone[]>([]);
+const gameSteps = computed(() => selectedVersion.value?.zoneTargetSteps ?? []);
+const projectCode = ref('');
+const zoneIds = shallowRef<string[]>([]);
+const stepZoneIds = shallowRef<Record<string, string[]>>({});
+const activeStep = ref('');
+const zoneLoading = ref(false);
+const zoneLoadFailed = ref(false);
+const availableZones = computed(() => gameZones.value.filter(zone => zone.projectCode === projectCode.value));
+const selectedZones = computed(() => availableZones.value.filter(zone => zoneIds.value.includes(zone.id)));
+const activeStepOverrides = computed(() => stepZoneIds.value[activeStep.value]);
+const effectiveStepZoneIds = computed(() => activeStepOverrides.value ?? zoneIds.value);
+const activeStepAllowsOverride = computed(() =>
+  gameSteps.value.some(step => step.id === activeStep.value && step.allowsOverride)
+);
+let zoneLoadSequence = 0;
+
+function setZoneSelection(selection?: Api.Jobs.TaskTicketZoneTargets | null) {
+  projectCode.value = selection?.projectCode ?? '';
+  zoneIds.value = [...(selection?.zoneIds ?? [])];
+  stepZoneIds.value = { ...(selection?.stepZoneIds ?? {}) };
+}
+
+function changeProject() {
+  zoneIds.value = [];
+  stepZoneIds.value = {};
+}
+
+function changeZoneIds(ids: string[]) {
+  zoneIds.value = ids;
+  stepZoneIds.value = Object.fromEntries(
+    Object.entries(stepZoneIds.value).map(([key, targets]) => [key, targets.filter(id => ids.includes(id))])
+  );
+}
+
+function changeStepZones(ids: string[]) {
+  stepZoneIds.value = { ...stepZoneIds.value, [activeStep.value]: ids };
+}
+
+function setStepTargetMode(mode: string | number | boolean | undefined) {
+  if (mode === 'custom') {
+    changeStepZones([...zoneIds.value]);
+    return;
+  }
+  const { [activeStep.value]: previous, ...remaining } = stepZoneIds.value;
+  if (previous) stepZoneIds.value = remaining;
+}
+
+async function loadZoneOptions() {
+  zoneLoadSequence += 1;
+  const sequence = zoneLoadSequence;
+  zoneLoading.value = true;
+  zoneLoadFailed.value = false;
+  try {
+    const bootstrap = await fetchGameOpsBootstrap();
+    if (sequence !== zoneLoadSequence) return;
+    if (bootstrap.error || !bootstrap.data) {
+      zoneLoadFailed.value = true;
+      return;
+    }
+    gameProjects.value = bootstrap.data.projects;
+    gameZones.value = bootstrap.data.zones;
+    activeStep.value = gameSteps.value[0]?.id ?? '';
+    stepZoneIds.value = Object.fromEntries(
+      Object.entries(stepZoneIds.value).filter(([key]) => gameSteps.value.some(step => step.id === key))
+    );
+  } finally {
+    if (sequence === zoneLoadSequence) zoneLoading.value = false;
+  }
+}
+
+function retryZoneOptions() {
+  if (form.version) loadZoneOptions();
+}
 
 /** 回填期间跳过「版本切换 → 重置参数」，避免覆盖任务单已存参数 */
 let restoring = false;
@@ -117,8 +201,53 @@ function removeHost(id: number) {
   selectedHosts.value = selectedHosts.value.filter(host => host.id !== id);
 }
 
+/** ============ 按区服选主机（解析主绑定主机） ============ */
+
+const zonePickerVisible = ref(false);
+const zonePickerProject = ref('');
+const zonePickerIds = shallowRef<string[]>([]);
+/** 已按区服带入的目标区服（提交时解析为主绑定主机并入 hostIds） */
+const zoneSelection = shallowRef<Api.GameOps.Zone[]>([]);
+
 function clearHosts() {
   selectedHosts.value = [];
+  zoneSelection.value = [];
+}
+
+const zonePickerZones = computed(() => gameZones.value.filter(zone => zone.projectCode === zonePickerProject.value));
+
+const zoneHostIds = computed(() => [
+  ...new Set(zoneSelection.value.map(zone => zone.primaryHostId).filter((id): id is number => typeof id === 'number'))
+]);
+
+/** 手动选择的主机；与区服解析的主机重合时仅展示区服标签 */
+const manualHosts = computed(() => selectedHosts.value.filter(host => !zoneHostIds.value.includes(host.id)));
+
+const allHostIds = computed(() => [...new Set([...selectedHosts.value.map(host => host.id), ...zoneHostIds.value])]);
+
+function openZonePicker() {
+  zonePickerProject.value = '';
+  zonePickerIds.value = [];
+  if (!gameProjects.value.length) loadZoneOptions();
+  zonePickerVisible.value = true;
+}
+
+function confirmZonePicker() {
+  const picked = zonePickerZones.value.filter(zone => zonePickerIds.value.includes(zone.id));
+  const boundZones = picked.filter(zone => typeof zone.primaryHostId === 'number');
+  if (!boundZones.length) {
+    window.$message?.warning('所选区服均未绑定执行主机，请先在游戏运维的区服绑定中配置');
+    return;
+  }
+  if (boundZones.length !== picked.length) {
+    window.$message?.warning('部分区服未绑定执行主机，已忽略；可在区服绑定中补配后再选');
+  }
+  zoneSelection.value = boundZones;
+  zonePickerVisible.value = false;
+}
+
+function removeZone(zoneId: string) {
+  zoneSelection.value = zoneSelection.value.filter(zone => zone.id !== zoneId);
 }
 
 /** 桩记录：查询失败时的兜底渲染（仅展示用，提交只依赖 id） */
@@ -204,7 +333,9 @@ async function loadOptions(ticket: Api.Jobs.TaskTicketRecord | null) {
   if (ticket) {
     await restoreTicket(ticket);
   } else {
-    form.version = versions.value[0]?.id ?? null;
+    form.version =
+      versionOptions.value.find(version => props.initialZoneTargets || version.targetSelectorSchema?.kind !== 'zone')
+        ?.id ?? null;
     form.pool = defaultPoolId();
     form.gateway = null;
     inputVars.value = {};
@@ -227,10 +358,42 @@ function validateRequiredParams() {
   return true;
 }
 
+function validateZoneSelection() {
+  if (
+    zoneMode.value &&
+    (zoneLoading.value ||
+      zoneLoadFailed.value ||
+      !projectCode.value ||
+      !zoneIds.value.length ||
+      selectedZones.value.length !== zoneIds.value.length ||
+      Object.values(stepZoneIds.value).some(ids => !ids.length))
+  ) {
+    window.$message?.warning('请检查目标区服和各步骤的目标范围');
+    return false;
+  }
+  return true;
+}
+
+function buildTargetPayload(): Pick<Api.Jobs.TaskTicketPayload, 'hostIds' | 'groupIds' | 'tagIds' | 'zoneTargets'> {
+  if (zoneMode.value) {
+    return {
+      hostIds: [],
+      groupIds: [],
+      tagIds: [],
+      zoneTargets: { projectCode: projectCode.value, zoneIds: zoneIds.value, stepZoneIds: stepZoneIds.value }
+    };
+  }
+  return {
+    hostIds: allHostIds.value,
+    groupIds: form.groupIds,
+    tagIds: form.tagIds,
+    ...(props.editTicket?.zoneTargets ? { zoneTargets: null } : {})
+  };
+}
+
 async function submit() {
   await formRef.value?.validate();
-
-  if (!validateRequiredParams()) return;
+  if (!validateRequiredParams() || !validateZoneSelection()) return;
   if (form.alertMode === 'custom' && !form.alertTemplateId) {
     window.$message?.warning('请选择失败告警模板');
     return;
@@ -243,9 +406,7 @@ async function submit() {
       remark: form.remark.trim(),
       failureAlert: ticketFailureAlert(),
       workflowVersionId: form.version!,
-      hostIds: selectedHosts.value.map(host => host.id),
-      groupIds: form.groupIds,
-      tagIds: form.tagIds,
+      ...buildTargetPayload(),
       workerPoolId: form.pool,
       gatewayId: form.gateway,
       inputVars: { ...inputVars.value },
@@ -255,13 +416,6 @@ async function submit() {
       forks: form.forks ?? null,
       timeoutSeconds: form.timeoutSeconds ?? null
     };
-    if ((form.hostStrategy === 'serial' || form.hostStrategy === 'rolling') && form.serialBatch) {
-      payload.serialBatch = form.serialBatch;
-    }
-    if (form.maxFailPercentage !== null) {
-      payload.maxFailPercentage = form.maxFailPercentage;
-    }
-
     const result = props.editTicket
       ? await fetchUpdateTaskTicket(props.editTicket.id, payload)
       : await fetchAddTaskTicket(payload);
@@ -284,13 +438,29 @@ function handleClose() {
 watch(
   () => props.visible,
   visible => {
-    if (!visible) return;
+    if (!visible) {
+      zoneLoadSequence += 1;
+      zoneLoading.value = false;
+      return;
+    }
     Object.assign(form, getInitForm());
+    setZoneSelection(props.editTicket?.zoneTargets ?? props.initialZoneTargets);
     selectedHosts.value = [];
     versions.value = [];
     loadOptions(props.editTicket);
   }
 );
+
+watch([() => props.visible, selectedVersion], ([visible, version], [, previous]) => {
+  if (!visible || !version) return;
+  if (previous && version.id !== previous.id) stepZoneIds.value = {};
+  if (version.targetSelectorSchema?.kind === 'zone') loadZoneOptions();
+  else {
+    zoneLoadSequence += 1;
+    zoneLoading.value = false;
+    activeStep.value = '';
+  }
+});
 </script>
 
 <template>
@@ -328,7 +498,7 @@ watch(
             </template>
             <ElSelect v-model="form.version" filterable class="w-full" placeholder="选择已发布的流程版本">
               <ElOption
-                v-for="version in versions"
+                v-for="version in versionOptions"
                 :key="version.id"
                 :value="version.id"
                 :label="`${version.workflowName} · v${version.version}`"
@@ -439,25 +609,162 @@ watch(
           <span>执行配置</span>
         </template>
         <ElForm class="responsive-form" label-width="110px" label-suffix="：" require-asterisk-position="left">
-          <ElFormItem label="目标主机">
+          <template v-if="zoneMode">
+            <ElFormItem label="所属游戏项目" required>
+              <ElSelect v-model="projectCode" class="w-full" filterable @change="changeProject">
+                <ElOption
+                  v-for="project in gameProjects"
+                  :key="project.code"
+                  :label="project.name"
+                  :value="project.code"
+                />
+              </ElSelect>
+              <p v-if="initialZoneTargets && !versionOptions.length" class="text-12px text-gray-500">
+                暂无已发布的区服流程，请在模板管理中发布区服流程后再创建任务单。
+              </p>
+            </ElFormItem>
+            <ElFormItem label="目标区服" required>
+              <div class="w-full">
+                <ElSelect
+                  :model-value="zoneIds"
+                  class="w-full"
+                  multiple
+                  filterable
+                  collapse-tags
+                  collapse-tags-tooltip
+                  :disabled="!projectCode || zoneLoadFailed"
+                  :loading="zoneLoading"
+                  @update:model-value="changeZoneIds"
+                >
+                  <ElOption
+                    v-for="zone in availableZones"
+                    :key="zone.id"
+                    :label="`${zone.id} · ${zone.name}`"
+                    :value="zone.id"
+                  >
+                    <span>{{ zone.id }} · {{ zone.name }}</span>
+                    <span v-if="zone.primaryHost" class="ml-8px text-12px text-gray-500">{{ zone.primaryHost }}</span>
+                  </ElOption>
+                </ElSelect>
+                <ElButton v-if="zoneLoadFailed" link @click="retryZoneOptions">区服或步骤加载失败，重新加载</ElButton>
+              </div>
+            </ElFormItem>
+            <ElFormItem v-if="gameSteps.length" label="运行步骤">
+              <ElSelect v-model="activeStep" class="w-full">
+                <ElOption v-for="step in gameSteps" :key="step.id" :label="step.name || step.id" :value="step.id" />
+              </ElSelect>
+            </ElFormItem>
+            <ElFormItem v-if="activeStep" label="本步骤目标">
+              <div class="w-full">
+                <ElRadioGroup
+                  v-if="activeStepAllowsOverride"
+                  :model-value="activeStepOverrides ? 'custom' : 'inherit'"
+                  @update:model-value="setStepTargetMode"
+                >
+                  <ElRadio value="inherit">继承本次选服</ElRadio>
+                  <ElRadio value="custom">指定本步骤区服</ElRadio>
+                </ElRadioGroup>
+                <ElSelect
+                  v-if="activeStepOverrides && activeStepAllowsOverride"
+                  :model-value="activeStepOverrides"
+                  class="w-full"
+                  multiple
+                  filterable
+                  @update:model-value="changeStepZones"
+                >
+                  <ElOption
+                    v-for="zone in selectedZones"
+                    :key="zone.id"
+                    :label="`${zone.id} · ${zone.name}`"
+                    :value="zone.id"
+                  />
+                </ElSelect>
+                <p class="text-12px text-gray-500">本步骤目标：{{ effectiveStepZoneIds.join('、') || '尚未选择' }}</p>
+              </div>
+            </ElFormItem>
+          </template>
+          <ElFormItem v-if="!zoneMode" label="目标主机">
             <div class="w-full">
               <div class="flex items-center gap-8px">
                 <ElButton type="primary" plain @click="hostModalVisible = true">选择主机</ElButton>
+                <ElButton plain @click="openZonePicker">选择区服</ElButton>
                 <ElTag v-if="selectedHosts.length" size="small" type="success">
                   已选 {{ selectedHosts.length }} 台
                 </ElTag>
-                <ElButton v-if="selectedHosts.length" link size="small" @click="clearHosts">清空</ElButton>
+                <ElTag v-if="zoneSelection.length" size="small" type="warning">
+                  来自区服 {{ zoneSelection.length }} 个
+                </ElTag>
+                <ElButton v-if="selectedHosts.length || zoneSelection.length" link size="small" @click="clearHosts">
+                  清空
+                </ElButton>
               </div>
-              <div v-if="selectedHosts.length" class="mt-8px max-h-120px flex flex-wrap gap-4px overflow-auto">
-                <ElTag v-for="host in selectedHosts" :key="host.id" size="small" closable @close="removeHost(host.id)">
+              <div
+                v-if="manualHosts.length || zoneSelection.length"
+                class="mt-8px max-h-120px flex flex-wrap gap-4px overflow-auto"
+              >
+                <ElTag v-for="host in manualHosts" :key="host.id" size="small" closable @close="removeHost(host.id)">
                   {{ host.internalIp ? `${host.hostname} · ${host.internalIp}` : host.hostname }}
                 </ElTag>
+                <ElTag
+                  v-for="zone in zoneSelection"
+                  :key="`zone-${zone.id}`"
+                  size="small"
+                  closable
+                  type="warning"
+                  @close="removeZone(zone.id)"
+                >
+                  {{ zone.id }} · {{ zone.name }} → {{ zone.primaryHost }}
+                </ElTag>
               </div>
-              <div v-else class="mt-4px text-12px text-gray-500">仅含 API / Jenkins / 通知步骤的流程可不选主机</div>
+              <div v-else class="mt-4px text-12px text-gray-500">
+                仅含 API / Jenkins / 通知步骤的流程可不选主机；也可按区服选择，自动带入其绑定的主机
+              </div>
             </div>
           </ElFormItem>
-          <TargetSelectorFields v-model:group-ids="form.groupIds" v-model:tag-ids="form.tagIds" />
+          <TargetSelectorFields v-if="!zoneMode" v-model:group-ids="form.groupIds" v-model:tag-ids="form.tagIds" />
         </ElForm>
+
+        <ElDialog v-model="zonePickerVisible" title="选择区服" width="560px">
+          <ElForm class="responsive-form" label-width="110px" label-suffix="：" require-asterisk-position="left">
+            <ElFormItem label="所属游戏项目" required>
+              <ElSelect v-model="zonePickerProject" class="w-full" filterable>
+                <ElOption
+                  v-for="project in gameProjects"
+                  :key="project.code"
+                  :label="project.name"
+                  :value="project.code"
+                />
+              </ElSelect>
+            </ElFormItem>
+            <ElFormItem label="目标区服">
+              <div v-loading="zoneLoading" class="w-full">
+                <ElCheckboxGroup v-model="zonePickerIds" class="zone-picker-list">
+                  <ElCheckbox
+                    v-for="zone in zonePickerZones"
+                    :key="zone.id"
+                    :value="zone.id"
+                    :disabled="zone.primaryHostId === null"
+                  >
+                    {{ zone.id }} · {{ zone.name }}（{{ zone.primaryHost || '未绑定主机' }}）
+                  </ElCheckbox>
+                  <ElEmpty
+                    v-if="zonePickerProject && !zonePickerZones.length"
+                    description="该项目暂无区服，请先在游戏运维中同步"
+                    :image-size="60"
+                  />
+                </ElCheckboxGroup>
+                <p v-if="!zonePickerProject" class="mt-4px text-12px text-gray-500">请先选择游戏项目</p>
+                <p v-else class="mt-4px text-12px text-gray-500">
+                  勾选的区服按其主绑定的游戏逻辑主机带入目标主机，多区服共用主机时自动去重
+                </p>
+              </div>
+            </ElFormItem>
+          </ElForm>
+          <template #footer>
+            <ElButton @click="zonePickerVisible = false">取消</ElButton>
+            <ElButton type="primary" :disabled="!zonePickerIds.length" @click="confirmZonePicker">确定</ElButton>
+          </template>
+        </ElDialog>
 
         <ElCollapse v-model="advancedOpen" class="advanced-collapse mt-12px">
           <ElCollapseItem name="advanced" title="高级设置">
@@ -512,3 +819,16 @@ watch(
     <HostSelectModal v-model:visible="hostModalVisible" :selected-hosts="selectedHosts" @confirm="onHostsConfirm" />
   </ElDrawer>
 </template>
+
+<style scoped>
+.zone-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 220px;
+  padding: 8px 12px;
+  overflow-y: auto;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
+}
+</style>

@@ -30,7 +30,9 @@ from .batch_import import (
 
 
 class MonitoringTargetViewSet(StandardModelViewSet):
-    queryset = MonitoringTarget.objects.select_related("connection", "host")
+    queryset = MonitoringTarget.objects.select_related(
+        "connection", "host", "enrollment_policy"
+    )
     serializer_class = MonitoringTargetSerializer
     search_fields = ["name", "address", "service_id"]
     filterset_fields = ["connection", "kind", "registered"]

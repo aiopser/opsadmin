@@ -155,10 +155,7 @@
     "name": "updateConsulKv",
     "method": "post",
     "url": "/api/v1/consul/connections/7/kv-write",
-    "data": {
-      "key": "example/key",
-      "value": "synthetic"
-    }
+    "data": "example/key"
   },
   {
     "service": "monitoring",
@@ -321,68 +318,6 @@
     "data": {
       "preview_token": "synthetic"
     }
-  },
-  {
-    "service": "integrations",
-    "name": "fetchJumpServers",
-    "method": "get",
-    "url": "/api/v1/integrations/jumpserver/connections",
-    "params": {
-      "search": "example"
-    }
-  },
-  {
-    "service": "integrations",
-    "name": "saveJumpServer",
-    "method": "post",
-    "url": "/api/v1/integrations/jumpserver/connections",
-    "data": {}
-  },
-  {
-    "service": "integrations",
-    "name": "deleteJumpServer",
-    "method": "delete",
-    "url": "/api/v1/integrations/jumpserver/connections/7"
-  },
-  {
-    "service": "integrations",
-    "name": "testJumpServer",
-    "method": "post",
-    "url": "/api/v1/integrations/jumpserver/connections/7/test"
-  },
-  {
-    "service": "integrations",
-    "name": "previewJumpServer",
-    "method": "post",
-    "url": "/api/v1/integrations/jumpserver/connections/7/preview",
-    "data": {
-      "host_ids": [
-        1,
-        2
-      ]
-    }
-  },
-  {
-    "service": "integrations",
-    "name": "confirmJumpServer",
-    "method": "post",
-    "url": "/api/v1/integrations/jumpserver/connections/7/confirm",
-    "data": {
-      "preview_id": 8
-    }
-  },
-  {
-    "service": "integrations",
-    "name": "fetchJumpServerRecords",
-    "method": "get",
-    "url": "/api/v1/integrations/jumpserver/connections/7/records"
-  },
-  {
-    "service": "integrations",
-    "name": "saveJumpServer",
-    "method": "patch",
-    "url": "/api/v1/integrations/jumpserver/connections/7",
-    "data": {}
   },
   {
     "service": "security",

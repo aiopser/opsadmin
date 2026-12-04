@@ -6,3 +6,4 @@ export * from './jobs';
 export * from './cmdb';
 export * from './automation';
 export * from './wiki';
+export * from './game-ops';

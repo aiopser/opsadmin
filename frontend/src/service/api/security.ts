@@ -64,5 +64,5 @@ export const getSecurityAdvisories = (query: SecurityAdvisoryQuery) =>
       order: query.order
     }
   });
-export const getSecurityCollections = () =>
-  request<SecurityPage<SecurityCollection>>({ url: `${base}/collections`, params: { pageNum: 1, pageSize: 30 } });
+export const getSecurityCollections = (page = 1, size = 30) =>
+  request<SecurityPage<SecurityCollection>>({ url: `${base}/collections`, params: { pageNum: page, pageSize: size } });

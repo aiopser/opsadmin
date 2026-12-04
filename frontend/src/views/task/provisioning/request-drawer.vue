@@ -15,6 +15,7 @@ import type {
   ResourceTemplate,
   ResourceVersion
 } from '@/service/api/provisioning';
+import { $t } from '@/locales';
 import CloudResourcePicker from '@/components/business/cloud-resource-picker/index.vue';
 import CloudResourceAvailability from '@/components/business/cloud-resource-picker/availability.vue';
 import { resetDependencies } from '@/components/business/cloud-resource-picker/shared';
@@ -83,19 +84,19 @@ const availableVersions = computed(() =>
 const rules: FormRules = Object.fromEntries(
   ['name', 'version', 'credential', 'region'].map(key => [
     key,
-    [{ required: true, message: '请填写或选择此项', trigger: 'change' }]
+    [{ required: true, message: $t('page.task.provisioning.drawer.required'), trigger: 'change' }]
   ])
 );
 const fields = [
-  { key: 'image_id', label: '镜像 ID' },
-  { key: 'instance_type', label: '实例规格' },
-  { key: 'zone', label: '可用区' },
-  { key: 'vpc_id', label: 'VPC ID' },
-  { key: 'subnet_id', label: '子网 / 交换机 ID' }
+  { key: 'image_id', label: $t('page.task.provisioning.drawer.fields.imageId') },
+  { key: 'instance_type', label: $t('page.task.provisioning.drawer.fields.instanceType') },
+  { key: 'zone', label: $t('page.task.provisioning.drawer.fields.zone') },
+  { key: 'vpc_id', label: $t('page.task.provisioning.drawer.fields.vpcId') },
+  { key: 'subnet_id', label: $t('page.task.provisioning.drawer.fields.subnetId') }
 ] as const;
 
 function versionLabel(item: ResourceVersion) {
-  return `${templates.value.find(template => template.id === item.template)?.name ?? '资源模板'} · v${item.number}`;
+  return `${templates.value.find(template => template.id === item.template)?.name ?? $t('page.task.provisioning.drawer.templateFallback')} · v${item.number}`;
 }
 
 function changeVersion() {
@@ -154,7 +155,7 @@ async function submit() {
   if (!model.value.version || !model.value.credential) return;
   const missing = fields.some(field => !parameters.value[field.key].trim());
   if (missing || !parameters.value.security_group_ids.length || !parameters.value.name.trim()) {
-    window.$message?.warning('请填写主机名称、规格、镜像及网络参数');
+    window.$message?.warning($t('page.task.provisioning.drawer.missingParameters'));
     return;
   }
   loading.value = true;
@@ -217,12 +218,17 @@ watch(
 </script>
 
 <template>
-  <ElDrawer v-model="visible" title="申请主机" size="680px" :close-on-click-modal="false">
+  <ElDrawer
+    v-model="visible"
+    :title="$t('page.task.provisioning.drawer.title')"
+    size="680px"
+    :close-on-click-modal="false"
+  >
     <div v-loading="loading" class="flex-col gap-24px">
       <ElSteps :active="step" simple>
-        <ElStep title="模板与账号" />
-        <ElStep title="资源参数" />
-        <ElStep title="计划与审批" />
+        <ElStep :title="$t('page.task.provisioning.drawer.stepTemplate')" />
+        <ElStep :title="$t('page.task.provisioning.drawer.stepParameters')" />
+        <ElStep :title="$t('page.task.provisioning.drawer.stepApproval')" />
       </ElSteps>
       <ElForm
         v-if="step === 0"
@@ -233,10 +239,15 @@ watch(
         label-suffix="："
         require-asterisk-position="left"
       >
-        <ElFormItem label="申请名称" prop="name"><ElInput v-model="model.name" maxlength="128" /></ElFormItem>
+        <ElFormItem :label="$t('page.task.provisioning.drawer.name')" prop="name">
+          <ElInput v-model="model.name" maxlength="128" />
+        </ElFormItem>
         <ElFormItem prop="version">
           <template #label>
-            <FormLabelHelp label="资源模板" :help="['模板决定可用云账号、地域和资源约束；仅已发布版本可选。']" />
+            <FormLabelHelp
+              :label="$t('page.task.provisioning.drawer.template')"
+              :help="[$t('page.task.provisioning.drawer.templateHelp')]"
+            />
           </template>
           <ElSelect v-model="model.version" class="w-full" @change="changeVersion">
             <ElOption v-for="item in availableVersions" :key="item.id" :value="item.id" :label="versionLabel(item)" />
@@ -244,7 +255,10 @@ watch(
         </ElFormItem>
         <ElFormItem prop="credential">
           <template #label>
-            <FormLabelHelp label="创建凭据" :help="['用于 Terraform 创建主机的云 API 凭据，不同于资产读取凭据。']" />
+            <FormLabelHelp
+              :label="$t('page.task.provisioning.drawer.credential')"
+              :help="[$t('page.task.provisioning.drawer.credentialHelp')]"
+            />
           </template>
           <ElSelect v-model="model.credential" class="w-full" @change="resetNetwork">
             <ElOption v-for="item in availableCredentials" :key="item.id" :value="item.id" :label="item.name" />
@@ -252,7 +266,10 @@ watch(
         </ElFormItem>
         <ElFormItem prop="region">
           <template #label>
-            <FormLabelHelp label="地域" :help="['受资源模板允许地域限制；切换地域会重置已选网络资源。']" />
+            <FormLabelHelp
+              :label="$t('page.task.provisioning.drawer.region')"
+              :help="[$t('page.task.provisioning.drawer.regionHelp')]"
+            />
           </template>
           <ElSelect v-model="model.region" class="w-full" @change="resetNetwork">
             <ElOption v-for="region in regions" :key="region" :label="region" :value="region" />
@@ -260,32 +277,37 @@ watch(
         </ElFormItem>
       </ElForm>
       <ElForm v-else label-width="130px" label-suffix="：" require-asterisk-position="left">
-        <ElFormItem label="主机名称前缀" required><ElInput v-model="parameters.name" maxlength="100" /></ElFormItem>
+        <ElFormItem :label="$t('page.task.provisioning.drawer.hostNamePrefix')" required>
+          <ElInput v-model="parameters.name" maxlength="100" />
+        </ElFormItem>
         <ElFormItem required>
           <template #label>
-            <FormLabelHelp label="主机数量" :help="['单次最多创建 20 台；主机名按前缀自动编号。']" />
+            <FormLabelHelp
+              :label="$t('page.task.provisioning.drawer.hostCount')"
+              :help="[$t('page.task.provisioning.drawer.hostCountHelp')]"
+            />
           </template>
           <ElInputNumber v-model="parameters.count" :min="1" :max="20" />
         </ElFormItem>
         <template v-if="dynamicResources">
-          <ElFormItem label="可用区" required>
+          <ElFormItem :label="$t('page.task.provisioning.drawer.zone')" required>
             <CloudResourcePicker v-model="parameters.zone" :query="catalogQuery('zones')" />
           </ElFormItem>
-          <ElFormItem label="实例规格" required>
+          <ElFormItem :label="$t('page.task.provisioning.drawer.instanceType')" required>
             <CloudResourcePicker
               v-model="parameters.instance_type"
               :query="catalogQuery('instance_types')"
               :disabled="!parameters.zone"
             />
           </ElFormItem>
-          <ElFormItem label="镜像" required>
+          <ElFormItem :label="$t('page.task.provisioning.drawer.image')" required>
             <CloudResourcePicker
               v-model="parameters.image_id"
               :query="catalogQuery('images')"
               :disabled="!parameters.instance_type"
             />
           </ElFormItem>
-          <ElFormItem label="规格可用性">
+          <ElFormItem :label="$t('page.task.provisioning.drawer.availability')">
             <CloudResourceAvailability :query="catalogQuery('availability')" />
           </ElFormItem>
           <ElFormItem label="VPC" required>
@@ -295,14 +317,14 @@ watch(
               :disabled="!parameters.zone"
             />
           </ElFormItem>
-          <ElFormItem label="子网 / 交换机" required>
+          <ElFormItem :label="$t('page.task.provisioning.drawer.subnet')" required>
             <CloudResourcePicker
               v-model="parameters.subnet_id"
               :query="catalogQuery('subnets')"
               :disabled="!parameters.vpc_id"
             />
           </ElFormItem>
-          <ElFormItem label="安全组" required>
+          <ElFormItem :label="$t('page.task.provisioning.drawer.securityGroup')" required>
             <CloudResourcePicker
               v-model="parameters.security_group_ids"
               :query="catalogQuery('security_groups')"
@@ -312,7 +334,7 @@ watch(
           </ElFormItem>
         </template>
         <template v-else>
-          <ElFormItem label="镜像" required>
+          <ElFormItem :label="$t('page.task.provisioning.drawer.image')" required>
             <ElSelect v-model="parameters.image_id" class="w-full">
               <ElOption
                 v-for="image in selectedVersion?.constraints.allowed_image_ids ?? []"
@@ -322,7 +344,7 @@ watch(
               />
             </ElSelect>
           </ElFormItem>
-          <ElFormItem label="实例规格" required>
+          <ElFormItem :label="$t('page.task.provisioning.drawer.instanceType')" required>
             <ElSelect v-model="parameters.instance_type" class="w-full">
               <ElOption
                 v-for="type in selectedVersion?.constraints.allowed_instance_types ?? []"
@@ -332,7 +354,7 @@ watch(
               />
             </ElSelect>
           </ElFormItem>
-          <ElFormItem label="网络" required>
+          <ElFormItem :label="$t('page.task.provisioning.drawer.network')" required>
             <ElSelect :model-value="parameters.subnet_id" class="w-full" @change="selectNetwork">
               <ElOption
                 v-for="network in networks"
@@ -342,8 +364,10 @@ watch(
               />
             </ElSelect>
           </ElFormItem>
-          <ElFormItem label="VPC">{{ parameters.vpc_id || '选择网络后显示' }}</ElFormItem>
-          <ElFormItem label="安全组" required>
+          <ElFormItem label="VPC">
+            {{ parameters.vpc_id || $t('page.task.provisioning.drawer.vpcPending') }}
+          </ElFormItem>
+          <ElFormItem :label="$t('page.task.provisioning.drawer.securityGroup')" required>
             <ElSelect v-model="parameters.security_group_ids" multiple class="w-full">
               <ElOption v-for="group in securityGroups" :key="group" :value="group" :label="group" />
             </ElSelect>
@@ -351,7 +375,10 @@ watch(
         </template>
         <ElFormItem required>
           <template #label>
-            <FormLabelHelp label="系统盘" :help="['单位 GiB，范围 20~2048；数据盘与磁盘类型由资源模板约束决定。']" />
+            <FormLabelHelp
+              :label="$t('page.task.provisioning.drawer.systemDisk')"
+              :help="[$t('page.task.provisioning.drawer.systemDiskHelp')]"
+            />
           </template>
           <ElInputNumber v-model="parameters.system_disk_gb" :min="20" :max="2048" />
           <span class="ml-8px">GiB</span>
@@ -359,8 +386,8 @@ watch(
         <ElFormItem>
           <template #label>
             <FormLabelHelp
-              label="交付通知"
-              :help="['可选；主机创建完成后按所选通知模板发送交付信息，留空则不通知。']"
+              :label="$t('page.task.provisioning.drawer.notification')"
+              :help="[$t('page.task.provisioning.drawer.notificationHelp')]"
             />
           </template>
           <ElSelect
@@ -369,26 +396,25 @@ watch(
             filterable
             remote
             :remote-method="loadNotifications"
-            placeholder="可选；选择资源申请场景的通知模板"
+            :placeholder="$t('page.task.provisioning.drawer.notificationPlaceholder')"
             class="w-full"
             @visible-change="loadNotifications()"
           >
             <ElOption v-for="item in notificationTemplates" :key="item.id" :value="item.id" :label="item.name" />
           </ElSelect>
         </ElFormItem>
-        <ElAlert
-          title="提交申请不会立即创建主机。请在详情中生成计划、确认影响并等待审批。费用以云平台账单为准。"
-          type="info"
-          :closable="false"
-          show-icon
-        />
+        <ElAlert :title="$t('page.task.provisioning.drawer.submitAlert')" type="info" :closable="false" show-icon />
       </ElForm>
     </div>
     <template #footer>
       <ElSpace>
-        <ElButton v-if="step === 1" @click="previous">上一步</ElButton>
-        <ElButton v-if="step === 0" type="primary" :loading="loading" @click="next">下一步</ElButton>
-        <ElButton v-else type="primary" :loading="loading" @click="submit">提交申请</ElButton>
+        <ElButton v-if="step === 1" @click="previous">{{ $t('page.task.provisioning.drawer.previous') }}</ElButton>
+        <ElButton v-if="step === 0" type="primary" :loading="loading" @click="next">
+          {{ $t('page.task.provisioning.drawer.next') }}
+        </ElButton>
+        <ElButton v-else type="primary" :loading="loading" @click="submit">
+          {{ $t('page.task.provisioning.drawer.submit') }}
+        </ElButton>
       </ElSpace>
     </template>
   </ElDrawer>

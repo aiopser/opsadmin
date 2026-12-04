@@ -229,6 +229,7 @@ declare namespace Api {
       bodyType?: 'none' | 'json' | 'form' | 'raw';
       body?: string;
       successRules?: Record<string, unknown>;
+      outputExtractors?: unknown[];
       authType?: 'none' | 'basic' | 'bearer' | 'api_key';
       username?: string;
       secret?: string;

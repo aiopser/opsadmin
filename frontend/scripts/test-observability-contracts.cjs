@@ -29,48 +29,6 @@ function deferred() {
   return { promise, finish };
 }
 
-test('JumpServer records ignore a previous connection response', async () => {
-  const a = deferred();
-  const b = deferred();
-  const api = functions('integrations', ['showRecords'], {
-    selected: {},
-    selectedRecord: {},
-    records: {},
-    recordVisible: {},
-    recordSequence: 0,
-    fetchJumpServerRecords: id => (id === 1 ? a.promise : b.promise)
-  });
-  const first = api.showRecords({ id: 1 });
-  const second = api.showRecords({ id: 2 });
-  b.finish({ data: ['B'], error: null });
-  await second;
-  a.finish({ data: ['A'], error: null });
-  await first;
-  assert.deepEqual(api.records.value, ['B']);
-});
-
-test('JumpServer confirmation does not submit the same preview twice', async () => {
-  const response = deferred();
-  let calls = 0;
-  const api = functions('integrations', ['confirm'], {
-    selected: { value: { id: 1 } },
-    preview: { value: { id: 9 } },
-    confirming: { value: false },
-    syncVisible: {},
-    window: { $message: { success() {} } },
-    showRecords: async () => {},
-    confirmJumpServer: () => {
-      calls += 1;
-      return response.promise;
-    }
-  });
-  const a = api.confirm();
-  const b = api.confirm();
-  assert.equal(calls, 1);
-  response.finish({ error: null });
-  await Promise.all([a, b]);
-});
-
 test('Enrollment preview rejects responses for a previously selected policy', async () => {
   const a = deferred();
   const b = deferred();

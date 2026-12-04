@@ -23,6 +23,16 @@ class ConsulTemplateFile(StandardModelMixin):
     reload_command = models.CharField(
         max_length=512, blank=True, default="systemctl reload consul-template"
     )
+    kv_connection = models.ForeignKey(
+        "ConsulConnection",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="template_files",
+    )
+    kv_key = models.CharField(max_length=512, blank=True, default="")
+    rendered_path = models.CharField(max_length=512, blank=True, default="")
+    reload_target = models.CharField(max_length=255, blank=True, default="")
     last_deploy_status = models.CharField(
         max_length=16,
         choices=DeployStatus.choices,

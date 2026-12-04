@@ -283,10 +283,10 @@ export function fetchProvisioningHealth() {
   return request<ProvisioningHealth>({ url: `${base}/operations/health` });
 }
 
-export function fetchResourceApplications(page: number, search: string) {
+export function fetchResourceApplications(page: number, search: string, size = 10) {
   return request<Page<ResourceApplication>>({
     url: `${base}/requests`,
-    params: { pageNum: page, pageSize: 10, search }
+    params: { pageNum: page, pageSize: size, search }
   });
 }
 

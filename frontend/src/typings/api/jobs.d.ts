@@ -329,6 +329,11 @@ declare namespace Api {
       targetFingerprint: string;
       confirmationFingerprint: string;
       targets: Array<{ hostId: number; hostname: string; address: string }>;
+      zoneTargets?: {
+        projectCode: string;
+        zones: Array<{ id: string; name: string }>;
+        stepZoneIds: Record<string, string[]>;
+      };
       steps: Array<{
         key: string;
         name: string;
@@ -367,6 +372,8 @@ declare namespace Api {
       workflowName: string;
       workflowCode: string;
       inputSchema: WorkflowInputField[] | { fields?: WorkflowInputField[] };
+      targetSelectorSchema?: { kind?: 'host' | 'zone' } | null;
+      zoneTargetSteps?: Array<{ id: string; name: string; allowsOverride: boolean }>;
     }
 
     /** 资产主机（cmdb.AssetHost 精简，用于目标选择） */
@@ -533,6 +540,12 @@ declare namespace Api {
       enabled?: boolean | null;
     }
 
+    interface TaskTicketZoneTargets {
+      projectCode: string;
+      zoneIds: string[];
+      stepZoneIds?: Record<string, string[]>;
+    }
+
     /** 任务单记录（WorkflowTaskTicketSerializer：camelCase） */
     interface TaskTicketRecord {
       id: number;
@@ -543,6 +556,7 @@ declare namespace Api {
       workflowName: string | null;
       workflowVersion: number | null;
       inputVars: Record<string, unknown>;
+      zoneTargets?: TaskTicketZoneTargets | null;
       hostIds: number[];
       groupIds: number[];
       tagIds: number[];
@@ -570,6 +584,7 @@ declare namespace Api {
       remark?: string;
       failureAlert?: { templateId: number; receivers: string } | Record<string, never> | null;
       workflowVersionId: number;
+      zoneTargets?: TaskTicketZoneTargets | null;
       hostIds: number[];
       groupIds: number[];
       tagIds: number[];

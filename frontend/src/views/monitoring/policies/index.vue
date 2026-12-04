@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import type { FormInstance } from 'element-plus';
 import { fetchGetHostGroupList } from '@/service/api/cmdb';
 import { getConsulConnections } from '@/service/api/monitoring';
@@ -20,18 +21,35 @@ import {
   saveEnrollmentPolicy
 } from '@/service/api/enrollment';
 import { useAuth } from '@/hooks/business/auth';
+import { $t } from '@/locales';
 
 defineOptions({ name: 'MonitoringPolicies' });
 
 const { hasAuth } = useAuth();
-const keyword = ref('');
-const query = ref('');
+const route = useRoute();
+const keyword = ref(typeof route.query.search === 'string' ? route.query.search : '');
+const query = ref(keyword.value);
 const page = ref(1);
+const pageSize = ref(20);
 const total = ref(0);
 const rows = shallowRef<EnrollmentPolicy[]>([]);
 const connections = shallowRef<ConsulConnection[]>([]);
 const groups = shallowRef<Api.Cmdb.HostGroupRecord[]>([]);
 const loading = ref(false);
+
+const columnChecks = ref<UI.TableColumnCheck[]>([
+  { prop: 'name', label: $t('page.monitoring.policies.name'), checked: true, visible: true },
+  { prop: 'connection', label: $t('page.monitoring.policies.connection'), checked: true, visible: true },
+  { prop: 'scope', label: $t('page.monitoring.policies.scope'), checked: true, visible: true },
+  { prop: 'status', label: $t('page.monitoring.policies.status'), checked: true, visible: true },
+  { prop: 'interval', label: $t('page.monitoring.policies.interval'), checked: true, visible: true },
+  { prop: 'actor', label: $t('page.monitoring.policies.actor'), checked: true, visible: true },
+  { prop: 'operate', label: $t('common.operate'), checked: true, visible: true }
+]);
+
+function isColumnVisible(prop: string) {
+  return columnChecks.value.some(column => column.prop === prop && column.checked);
+}
 const editor = ref(false);
 const saving = ref(false);
 const editingId = ref<number>();
@@ -40,8 +58,8 @@ const form = ref<EnrollmentPolicyInput>(emptyForm());
 const ruleJson = ref('{"os_family":"linux"}');
 const ruleError = ref('');
 const rules = {
-  name: [{ required: true, message: '请输入策略名称', trigger: 'blur' }],
-  connection: [{ required: true, message: '请选择 Consul 连接', trigger: 'change' }]
+  name: [{ required: true, message: $t('page.monitoring.policies.form.nameRequired'), trigger: 'blur' }],
+  connection: [{ required: true, message: $t('page.monitoring.policies.form.connectionRequired'), trigger: 'change' }]
 };
 const preview = shallowRef<EnrollmentPreview>();
 const selected = shallowRef<EnrollmentPolicy>();
@@ -49,12 +67,18 @@ const previewVisible = ref(false);
 const previewLoading = ref(false);
 const confirming = ref(false);
 const previewPage = ref(1);
+const previewPageSize = ref(20);
 const previewRows = computed(
-  () => preview.value?.rows.slice((previewPage.value - 1) * 20, previewPage.value * 20) || []
+  () =>
+    preview.value?.rows.slice(
+      (previewPage.value - 1) * previewPageSize.value,
+      previewPage.value * previewPageSize.value
+    ) || []
 );
 const historyVisible = ref(false);
 const history = shallowRef<EnrollmentRun[]>([]);
 const historyPage = ref(1);
+const historyPageSize = ref(20);
 const historyTotal = ref(0);
 let requestSequence = 0;
 let historySequence = 0;
@@ -80,7 +104,7 @@ async function load() {
   const sequence = listSequence;
   loading.value = true;
   try {
-    const { data, error } = await getEnrollmentPolicies(page.value, query.value);
+    const { data, error } = await getEnrollmentPolicies(page.value, query.value, pageSize.value);
     if (sequence === listSequence && !error && data) {
       rows.value = data.list;
       total.value = data.total;
@@ -97,6 +121,10 @@ async function search() {
 async function reset() {
   keyword.value = '';
   await search();
+}
+function handleSizeChange() {
+  page.value = 1;
+  load();
 }
 async function choices() {
   const results = await Promise.all([getConsulConnections(), fetchGetHostGroupList({ current: 1, size: 1000 })]);
@@ -149,7 +177,7 @@ function parseRules(): EnrollmentPolicyInput['match_rule'] | undefined {
       throw new Error('invalid');
     return Object.fromEntries(entries) as EnrollmentPolicyInput['match_rule'];
   } catch {
-    ruleError.value = '请填写有效的规则 JSON 对象';
+    ruleError.value = $t('page.monitoring.policies.form.ruleInvalid');
     return undefined;
   }
 }
@@ -157,7 +185,7 @@ async function save() {
   ruleError.value = '';
   if (!(await formRef.value?.validate().catch(() => false))) return;
   if (form.value.scope === 'group' && !form.value.group) {
-    window.$message?.warning('请选择主机分组');
+    window.$message?.warning($t('page.monitoring.policies.form.groupRequired'));
     return;
   }
   const matchRule = form.value.scope === 'rule' ? parseRules() : {};
@@ -167,7 +195,7 @@ async function save() {
     const { error } = await saveEnrollmentPolicy(editingId.value, { ...form.value, match_rule: matchRule });
     if (!error) {
       editor.value = false;
-      window.$notification?.success('已保存为暂停状态，请预览后启用');
+      window.$notification?.success($t('page.monitoring.policies.saveSuccess'));
       await load();
     }
   } finally {
@@ -199,7 +227,7 @@ async function confirm(operation: 'run' | 'enable') {
     });
     if (!error) {
       previewVisible.value = false;
-      window.$notification?.success('策略任务已提交，请查看执行记录及目标同步状态');
+      window.$notification?.success($t('page.monitoring.policies.submitted'));
       await load();
     } else preview.value = undefined;
   } finally {
@@ -224,11 +252,18 @@ async function loadHistory() {
   if (!selected.value) return;
   historySequence += 1;
   const sequence = historySequence;
-  const { data, error } = await getEnrollmentRuns(selected.value.id, historyPage.value);
+  const { data, error } = await getEnrollmentRuns(selected.value.id, historyPage.value, historyPageSize.value);
   if (sequence === historySequence && historyVisible.value && !error && data) {
     history.value = data.list;
     historyTotal.value = data.total;
   }
+}
+function handleHistorySizeChange() {
+  historyPage.value = 1;
+  loadHistory();
+}
+function handlePreviewSizeChange() {
+  previewPage.value = 1;
 }
 async function showHistory(row: EnrollmentPolicy) {
   selected.value = row;
@@ -237,16 +272,28 @@ async function showHistory(row: EnrollmentPolicy) {
   historyVisible.value = true;
   await loadHistory();
 }
+const runStatusTextMap: Record<string, string> = {
+  queued: $t('page.monitoring.policies.runStatus.queued'),
+  running: $t('page.monitoring.policies.runStatus.running'),
+  succeeded: $t('page.monitoring.policies.runStatus.succeeded'),
+  failed: $t('page.monitoring.policies.runStatus.failed')
+};
+
 function statusLabel(value: string) {
-  return (
-    ({ queued: '排队中', running: '执行中', succeeded: '已处理', failed: '失败' } as Record<string, string>)[value] ||
-    value
-  );
+  return runStatusTextMap[value] || value;
 }
 function closeEditor() {
   editor.value = false;
 }
 
+watch(
+  () => route.query.search,
+  async value => {
+    if (route.name !== 'monitoring_policies') return;
+    keyword.value = typeof value === 'string' ? value : '';
+    await search();
+  }
+);
 onMounted(load);
 onUnmounted(() => {
   requestSequence += 1;
@@ -256,86 +303,149 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="flex-col-stretch gap-16px">
-    <SearchPanel @search="search" @reset="reset">
+  <div class="min-h-500px flex-col-stretch gap-16px overflow-hidden lt-sm:overflow-auto">
+    <SearchPanel @reset="reset" @search="search">
       <ElForm label-width="80px" @submit.prevent="search">
-        <ElFormItem label="关键词">
-          <ElInput v-model="keyword" placeholder="策略名称" clearable @keyup.enter="search" />
+        <ElFormItem :label="$t('page.monitoring.policies.keyword')">
+          <ElInput
+            v-model="keyword"
+            :placeholder="$t('page.monitoring.policies.keywordPlaceholder')"
+            clearable
+            @keyup.enter="search"
+          />
         </ElFormItem>
       </ElForm>
     </SearchPanel>
-    <ElCard class="card-wrapper">
+    <ElCard class="card-wrapper sm:flex-1-hidden">
       <template #header>
-        <div class="flex items-center justify-between gap-12px">
-          <span>动态纳管策略</span>
-          <div class="flex gap-8px">
-            <ElButton v-if="hasAuth('monitoring.enrollment:create')" type="primary" @click="add">新增策略</ElButton>
-            <ElButton :loading="loading" @click="load">刷新</ElButton>
-          </div>
+        <div class="flex items-center justify-between">
+          <p>{{ $t('page.monitoring.policies.title') }}</p>
+          <TableHeaderOperation
+            v-model:columns="columnChecks"
+            :loading="loading"
+            :show-add="hasAuth('monitoring.enrollment:create')"
+            :show-batch-delete="false"
+            @add="add"
+            @refresh="load"
+          />
         </div>
       </template>
-      <ElTable v-loading="loading" :data="rows" border>
-        <ElTableColumn prop="name" label="名称" min-width="140" align="center" show-overflow-tooltip />
-        <ElTableColumn
-          prop="connection_name"
-          label="Consul 连接"
-          min-width="140"
-          align="center"
-          show-overflow-tooltip
+      <div class="h-[calc(100%-52px)]">
+        <ElTable v-loading="loading" height="100%" border class="sm:h-full" :data="rows">
+          <ElTableColumn
+            v-if="isColumnVisible('name')"
+            prop="name"
+            :label="$t('page.monitoring.policies.name')"
+            min-width="140"
+            align="center"
+            show-overflow-tooltip
+          />
+          <ElTableColumn
+            v-if="isColumnVisible('connection')"
+            prop="connection_name"
+            :label="$t('page.monitoring.policies.connection')"
+            min-width="140"
+            align="center"
+            show-overflow-tooltip
+          />
+          <ElTableColumn
+            v-if="isColumnVisible('scope')"
+            :label="$t('page.monitoring.policies.scope')"
+            min-width="140"
+            align="center"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">
+              {{
+                row.scope === 'group'
+                  ? row.group_name || $t('page.monitoring.policies.groupMissing')
+                  : $t('page.monitoring.policies.matchRule')
+              }}
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            v-if="isColumnVisible('status')"
+            :label="$t('page.monitoring.policies.status')"
+            width="100"
+            align="center"
+          >
+            <template #default="{ row }">
+              <ElTag :type="row.is_active ? 'success' : 'info'">
+                {{ row.is_active ? $t('page.monitoring.policies.enabled') : $t('page.monitoring.policies.paused') }}
+              </ElTag>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            v-if="isColumnVisible('interval')"
+            :label="$t('page.monitoring.policies.interval')"
+            width="120"
+            align="center"
+          >
+            <template #default="{ row }">
+              {{ $t('page.monitoring.policies.intervalMinutes', { minutes: row.interval_minutes }) }}
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            v-if="isColumnVisible('actor')"
+            prop="actor_name"
+            :label="$t('page.monitoring.policies.actor')"
+            min-width="120"
+            align="center"
+          />
+          <ElTableColumn
+            v-if="isColumnVisible('operate')"
+            :label="$t('common.operate')"
+            width="320"
+            align="center"
+            fixed="right"
+          >
+            <template #default="{ row }">
+              <ElButton v-if="hasAuth('monitoring.enrollment:update')" link type="primary" @click="edit(row)">
+                {{ $t('common.edit') }}
+              </ElButton>
+              <ElButton v-if="hasAuth('monitoring.enrollment:run')" link type="primary" @click="showPreview(row)">
+                {{ $t('page.monitoring.policies.preview') }}
+              </ElButton>
+              <ElButton link type="primary" @click="showHistory(row)">
+                {{ $t('page.monitoring.policies.records') }}
+              </ElButton>
+              <ElButton
+                v-if="hasAuth('monitoring.enrollment:run') && row.is_active"
+                link
+                type="primary"
+                @click="pause(row)"
+              >
+                {{ $t('page.monitoring.policies.pause') }}
+              </ElButton>
+              <ElPopconfirm
+                v-if="hasAuth('monitoring.enrollment:delete')"
+                :title="$t('page.monitoring.policies.deleteConfirm')"
+                @confirm="remove(row)"
+              >
+                <template #reference>
+                  <ElButton link type="danger" :disabled="row.is_active">{{ $t('common.delete') }}</ElButton>
+                </template>
+              </ElPopconfirm>
+            </template>
+          </ElTableColumn>
+        </ElTable>
+      </div>
+      <div class="mt-20px flex justify-end">
+        <ElPagination
+          v-if="total"
+          v-model:current-page="page"
+          v-model:page-size="pageSize"
+          :total="total"
+          :page-sizes="[10, 20, 50, 100]"
+          layout="total,prev,pager,next,sizes"
+          @current-change="load"
+          @size-change="handleSizeChange"
         />
-        <ElTableColumn label="范围" min-width="140" align="center" show-overflow-tooltip>
-          <template #default="{ row }">
-            {{ row.scope === 'group' ? row.group_name || '分组失效' : '匹配规则' }}
-          </template>
-        </ElTableColumn>
-        <ElTableColumn label="状态" width="100" align="center">
-          <template #default="{ row }">
-            <ElTag :type="row.is_active ? 'success' : 'info'">{{ row.is_active ? '启用' : '暂停' }}</ElTag>
-          </template>
-        </ElTableColumn>
-        <ElTableColumn label="发现间隔" width="120" align="center">
-          <template #default="{ row }">{{ row.interval_minutes }} 分钟</template>
-        </ElTableColumn>
-        <ElTableColumn prop="actor_name" label="执行账号" min-width="120" align="center" />
-        <ElTableColumn label="操作" width="320" align="center" fixed="right">
-          <template #default="{ row }">
-            <ElButton v-if="hasAuth('monitoring.enrollment:update')" link type="primary" @click="edit(row)">
-              编辑
-            </ElButton>
-            <ElButton v-if="hasAuth('monitoring.enrollment:run')" link type="primary" @click="showPreview(row)">
-              预览
-            </ElButton>
-            <ElButton link type="primary" @click="showHistory(row)">记录</ElButton>
-            <ElButton
-              v-if="hasAuth('monitoring.enrollment:run') && row.is_active"
-              link
-              type="primary"
-              @click="pause(row)"
-            >
-              暂停
-            </ElButton>
-            <ElPopconfirm
-              v-if="hasAuth('monitoring.enrollment:delete')"
-              title="删除策略会保留已有目标和执行历史，确认删除？"
-              @confirm="remove(row)"
-            >
-              <template #reference><ElButton link type="danger" :disabled="row.is_active">删除</ElButton></template>
-            </ElPopconfirm>
-          </template>
-        </ElTableColumn>
-      </ElTable>
-      <ElPagination
-        v-model:current-page="page"
-        class="mt-16px justify-end"
-        :total="total"
-        :page-size="20"
-        layout="total, prev, pager, next"
-        @current-change="load"
-      />
+      </div>
     </ElCard>
     <ElDrawer
       v-model="editor"
-      :title="editingId ? '编辑纳管策略' : '新增纳管策略'"
+      :title="editingId ? $t('page.monitoring.policies.editTitle') : $t('page.monitoring.policies.addTitle')"
       size="660px"
       :close-on-click-modal="false"
     >
@@ -347,12 +457,14 @@ onUnmounted(() => {
         label-suffix="："
         require-asterisk-position="left"
       >
-        <ElFormItem label="策略名称" prop="name"><ElInput v-model="form.name" maxlength="128" /></ElFormItem>
+        <ElFormItem :label="$t('page.monitoring.policies.form.name')" prop="name">
+          <ElInput v-model="form.name" maxlength="128" />
+        </ElFormItem>
         <ElFormItem prop="connection">
           <template #label>
             <FormLabelHelp
-              label="Consul 连接"
-              :help="['从该 Agent 的 Catalog 发现服务，纳管后的目标也注册到该 Agent。']"
+              :label="$t('page.monitoring.policies.form.connection')"
+              :help="[$t('page.monitoring.policies.form.connectionHelp')]"
             />
           </template>
           <ElSelect v-model="form.connection" class="w-full">
@@ -368,23 +480,23 @@ onUnmounted(() => {
         <ElFormItem>
           <template #label>
             <FormLabelHelp
-              label="纳管范围"
-              :help="['主机分组：按 CMDB 分组批量纳管；', '匹配规则：按主机字段动态匹配，适合按环境、应用等维度纳管。']"
+              :label="$t('page.monitoring.policies.form.scope')"
+              :help="[$t('page.monitoring.policies.form.scopeHelp1'), $t('page.monitoring.policies.form.scopeHelp2')]"
             />
           </template>
           <ElRadioGroup v-model="form.scope">
-            <ElRadio value="group">主机分组</ElRadio>
-            <ElRadio value="rule">匹配规则</ElRadio>
+            <ElRadio value="group">{{ $t('page.monitoring.policies.form.scopeGroup') }}</ElRadio>
+            <ElRadio value="rule">{{ $t('page.monitoring.policies.form.scopeRule') }}</ElRadio>
           </ElRadioGroup>
         </ElFormItem>
         <template v-if="form.scope === 'group'">
-          <ElFormItem label="主机分组" required>
+          <ElFormItem :label="$t('page.monitoring.policies.form.group')" required>
             <ElSelect v-model="form.group" filterable class="w-full">
               <ElOption
                 v-for="group in groups"
                 :key="group.id"
                 :value="group.id"
-                :label="`${group.name} #${group.id}`"
+                :label="$t('page.monitoring.policies.form.groupOption', { name: group.name, id: group.id })"
                 :disabled="!group.is_active"
               />
             </ElSelect>
@@ -392,103 +504,132 @@ onUnmounted(() => {
           <ElFormItem>
             <template #label>
               <FormLabelHelp
-                label="包含子分组"
-                :help="['递归包含子分组主机；之后加入子分组的主机在下次发现时纳入。']"
+                :label="$t('page.monitoring.policies.form.includeDescendants')"
+                :help="[$t('page.monitoring.policies.form.includeDescendantsHelp')]"
               />
             </template>
             <ElSwitch v-model="form.include_descendants" />
           </ElFormItem>
         </template>
-        <ElFormItem v-else label="匹配规则" required :error="ruleError">
+        <ElFormItem v-else :label="$t('page.monitoring.policies.form.matchRule')" required :error="ruleError">
           <div class="w-full">
             <ElInput v-model="ruleJson" type="textarea" :rows="5" />
             <p class="mt-6px text-12px text-[var(--el-text-color-secondary)]">
-              支持 os_family、environment、app_code、asset_source；多个字段同时匹配，数组值匹配任一项。
+              {{ $t('page.monitoring.policies.form.matchRuleHint') }}
             </p>
           </div>
         </ElFormItem>
         <ElFormItem>
           <template #label>
             <FormLabelHelp
-              label="发现间隔"
-              :help="['按该间隔读取 Catalog 并匹配主机；新目标分批创建，每批最多 200 个。']"
+              :label="$t('page.monitoring.policies.form.interval')"
+              :help="[$t('page.monitoring.policies.form.intervalHelp')]"
             />
           </template>
           <ElInputNumber v-model="form.interval_minutes" :min="1" :max="10080" controls-position="right" />
-          <span class="ml-8px">分钟</span>
+          <span class="ml-8px">{{ $t('page.monitoring.policies.form.intervalUnit') }}</span>
         </ElFormItem>
         <ElFormItem>
           <template #label>
-            <FormLabelHelp label="新目标地址" :help="['新发现目标注册服务时使用的地址来源：CMDB 内网或外网 IP。']" />
+            <FormLabelHelp
+              :label="$t('page.monitoring.policies.form.targetAddress')"
+              :help="[$t('page.monitoring.policies.form.targetAddressHelp')]"
+            />
           </template>
           <ElRadioGroup v-model="form.address_source">
-            <ElRadio value="internal">内网 IP</ElRadio>
-            <ElRadio value="external">外网 IP</ElRadio>
+            <ElRadio value="internal">{{ $t('page.monitoring.policies.form.internalIp') }}</ElRadio>
+            <ElRadio value="external">{{ $t('page.monitoring.policies.form.externalIp') }}</ElRadio>
           </ElRadioGroup>
         </ElFormItem>
         <ElFormItem>
           <template #label>
             <FormLabelHelp
-              label="新目标 Exporter 端口"
-              :help="['新发现目标统一使用该 Exporter 端口；不同端口请拆分为多个策略。']"
+              :label="$t('page.monitoring.policies.form.targetPort')"
+              :help="[$t('page.monitoring.policies.form.targetPortHelp')]"
             />
           </template>
           <ElInputNumber v-model="form.port" :min="1" :max="65535" controls-position="right" />
         </ElFormItem>
         <ElFormItem>
           <template #label>
-            <FormLabelHelp label="新目标同步间隔" :help="['只作用于策略新建的目标；0 为关闭定时同步。']" />
+            <FormLabelHelp
+              :label="$t('page.monitoring.policies.form.targetSyncInterval')"
+              :help="[$t('page.monitoring.policies.form.targetSyncIntervalHelp')]"
+            />
           </template>
           <ElInputNumber v-model="form.target_sync_interval_minutes" :min="0" :max="10080" controls-position="right" />
-          <span class="ml-8px">分钟，0 为关闭</span>
+          <span class="ml-8px">{{ $t('page.monitoring.policies.form.targetSyncIntervalUnit') }}</span>
         </ElFormItem>
         <ElFormItem>
           <template #label>
-            <FormLabelHelp label="新目标跟随 IP" :help="['开启后，新建目标在定时同步时跟随关联主机的资产 IP。']" />
+            <FormLabelHelp
+              :label="$t('page.monitoring.policies.form.targetFollowIp')"
+              :help="[$t('page.monitoring.policies.form.targetFollowIpHelp')]"
+            />
           </template>
           <ElSwitch v-model="form.follow_host_address" />
         </ElFormItem>
       </ElForm>
       <p class="text-12px text-[var(--el-text-color-secondary)]">
-        只新增目标，不覆盖已有配置；退出范围的主机不自动注销。修改策略后会暂停，需重新预览并启用。
+        {{ $t('page.monitoring.policies.form.footerHint') }}
       </p>
       <template #footer>
-        <ElButton :disabled="saving" @click="closeEditor">取消</ElButton>
-        <ElButton type="primary" :loading="saving" @click="save">保存</ElButton>
+        <ElButton :disabled="saving" @click="closeEditor">{{ $t('common.cancel') }}</ElButton>
+        <ElButton type="primary" :loading="saving" @click="save">{{ $t('page.monitoring.policies.save') }}</ElButton>
       </template>
     </ElDrawer>
     <ElDrawer
       v-model="previewVisible"
-      :title="`范围预览 · ${selected?.name || ''}`"
+      :title="$t('page.monitoring.policies.previewDrawer.title', { name: selected?.name || '' })"
       size="75%"
       :close-on-click-modal="false"
       :show-close="!confirming"
     >
       <div v-loading="previewLoading" class="flex-col gap-16px">
         <p>
-          匹配 {{ preview?.matched_count || 0 }} 台，已有 {{ preview?.existing_count || 0 }} 台，本次新增
-          {{ preview?.create_count || 0 }} 台，无效 {{ preview?.invalid_count || 0 }} 台，后续待处理
-          {{ preview?.remaining_count || 0 }} 台。
+          {{
+            $t('page.monitoring.policies.previewDrawer.summary', {
+              matched: preview?.matched_count || 0,
+              existing: preview?.existing_count || 0,
+              created: preview?.create_count || 0,
+              invalid: preview?.invalid_count || 0,
+              remaining: preview?.remaining_count || 0
+            })
+          }}
         </p>
         <p class="text-12px text-[var(--el-text-color-secondary)]">
-          每批最多新增 200
-          个目标；执行记录“已处理”表示配置处理完毕，实际注册结果请查看目标同步记录。暂停策略不会注销已有目标或关闭其定时同步。
+          {{ $t('page.monitoring.policies.previewDrawer.hint') }}
         </p>
         <ElTable :data="previewRows" border>
-          <ElTableColumn prop="name" label="主机" min-width="160" align="center" show-overflow-tooltip />
-          <ElTableColumn prop="address" label="监控地址" min-width="160" align="center" />
+          <ElTableColumn
+            prop="name"
+            :label="$t('page.monitoring.policies.host')"
+            min-width="160"
+            align="center"
+            show-overflow-tooltip
+          />
+          <ElTableColumn
+            prop="address"
+            :label="$t('page.monitoring.policies.address')"
+            min-width="160"
+            align="center"
+          />
         </ElTable>
-        <ElPagination
-          v-model:current-page="previewPage"
-          class="justify-end"
-          :total="preview?.rows.length || 0"
-          :page-size="20"
-          layout="total, prev, pager, next"
-        />
+        <div class="mt-20px flex justify-end">
+          <ElPagination
+            v-if="preview?.rows.length"
+            v-model:current-page="previewPage"
+            v-model:page-size="previewPageSize"
+            :total="preview.rows.length"
+            :page-sizes="[10, 20, 50, 100]"
+            layout="total,prev,pager,next,sizes"
+            @size-change="handlePreviewSizeChange"
+          />
+        </div>
       </div>
       <template #footer>
         <ElButton v-if="hasAuth('monitoring.enrollment:run')" :disabled="!preview || confirming" @click="runOnce">
-          仅执行一次
+          {{ $t('page.monitoring.policies.runOnce') }}
         </ElButton>
         <ElButton
           v-if="hasAuth('monitoring.enrollment:run')"
@@ -497,30 +638,50 @@ onUnmounted(() => {
           :loading="confirming"
           @click="enable"
         >
-          启用并执行
+          {{ $t('page.monitoring.policies.enableAndRun') }}
         </ElButton>
       </template>
     </ElDrawer>
-    <ElDrawer v-model="historyVisible" title="纳管执行记录" size="80%">
+    <ElDrawer v-model="historyVisible" :title="$t('page.monitoring.policies.historyDrawer.title')" size="80%">
       <ElTable :data="history" border>
-        <ElTableColumn prop="policy_name" label="策略" min-width="130" align="center" />
-        <ElTableColumn label="状态" width="100" align="center">
+        <ElTableColumn
+          prop="policy_name"
+          :label="$t('page.monitoring.policies.historyDrawer.policy')"
+          min-width="130"
+          align="center"
+        />
+        <ElTableColumn :label="$t('page.monitoring.policies.status')" width="100" align="center">
           <template #default="{ row }">{{ statusLabel(row.status) }}</template>
         </ElTableColumn>
-        <ElTableColumn label="已创建目标" width="120" align="center">
+        <ElTableColumn :label="$t('page.monitoring.policies.historyDrawer.created')" width="120" align="center">
           <template #default="{ row }">{{ row.summary.created ?? '—' }}</template>
         </ElTableColumn>
-        <ElTableColumn prop="error" label="错误信息" min-width="240" align="center" show-overflow-tooltip />
-        <ElTableColumn prop="created_at" label="时间" min-width="170" align="center" />
+        <ElTableColumn
+          prop="error"
+          :label="$t('page.monitoring.policies.historyDrawer.error')"
+          min-width="240"
+          align="center"
+          show-overflow-tooltip
+        />
+        <ElTableColumn
+          prop="created_at"
+          :label="$t('page.monitoring.policies.historyDrawer.time')"
+          min-width="170"
+          align="center"
+        />
       </ElTable>
-      <ElPagination
-        v-model:current-page="historyPage"
-        class="mt-16px justify-end"
-        :total="historyTotal"
-        :page-size="20"
-        layout="total, prev, pager, next"
-        @current-change="loadHistory"
-      />
+      <div class="mt-20px flex justify-end">
+        <ElPagination
+          v-if="historyTotal"
+          v-model:current-page="historyPage"
+          v-model:page-size="historyPageSize"
+          :total="historyTotal"
+          :page-sizes="[10, 20, 50, 100]"
+          layout="total,prev,pager,next,sizes"
+          @current-change="loadHistory"
+          @size-change="handleHistorySizeChange"
+        />
+      </div>
     </ElDrawer>
   </div>
 </template>

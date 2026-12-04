@@ -1,1 +1,1 @@
-"""Vendored JumpServer Ansible execution namespace."""
+"""Vendored Ansible execution namespace."""

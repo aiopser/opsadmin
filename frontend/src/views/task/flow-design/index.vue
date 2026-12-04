@@ -639,6 +639,21 @@ const mappingSupported = computed(() => {
 /** ============ 全局配置（版本级，内联在基本信息卡的高级配置折叠中） ============ */
 
 const inputSchemaText = ref('');
+const targetKind = ref<'host' | 'zone'>('host');
+const savedTargetKind = ref<'host' | 'zone'>('host');
+const zoneOverrideSteps = shallowRef<string[]>([]);
+const savedZoneOverrideSteps = shallowRef<string[]>([]);
+const supportedZoneOverrideSteps = computed(() =>
+  steps.value.filter(step => step.type === 'api' || step.type === 'jenkins')
+);
+const selectedStepZoneExpression = computed(() =>
+  selectedStep.value ? `inputs.gameOpsTargets.stepZones[${JSON.stringify(selectedStep.value.key)}]` : ''
+);
+const zoneTargetsDirty = computed(
+  () =>
+    targetKind.value !== savedTargetKind.value ||
+    JSON.stringify(zoneOverrideSteps.value) !== JSON.stringify(savedZoneOverrideSteps.value)
+);
 
 /** ============ 变量选择器（inputs.xxx 占位符插入） ============ */
 
@@ -685,7 +700,7 @@ const textsSnapshot = ref('');
 
 const stepsDirty = computed(() => JSON.stringify(steps.value) !== stepsSnapshot.value);
 const textsDirty = computed(() => inputSchemaText.value !== textsSnapshot.value);
-const isDirty = computed(() => editable.value && (stepsDirty.value || textsDirty.value));
+const isDirty = computed(() => editable.value && (stepsDirty.value || textsDirty.value || zoneTargetsDirty.value));
 
 function syncStepsSnapshot() {
   stepsSnapshot.value = JSON.stringify(steps.value);
@@ -855,6 +870,31 @@ function collectSavePayload() {
   return { inputSchema, mappings };
 }
 
+function captureZoneTargetDraft() {
+  const kind = targetKind.value;
+  const snapshot = JSON.stringify(zoneOverrideSteps.value);
+  const overrides = zoneOverrideSteps.value.filter(key =>
+    supportedZoneOverrideSteps.value.some(step => step.key === key)
+  );
+  const schema =
+    zoneTargetsDirty.value || (kind === 'zone' && stepsDirty.value)
+      ? { ...versionInfo.value?.targetSelectorSchema, kind, stepOverrides: overrides }
+      : undefined;
+  return { kind, snapshot, overrides, schema };
+}
+
+function syncZoneTargetDraft(draft: ReturnType<typeof captureZoneTargetDraft>) {
+  savedTargetKind.value = draft.kind;
+  if (!draft.schema) return;
+  savedZoneOverrideSteps.value = draft.overrides;
+  if (JSON.stringify(zoneOverrideSteps.value) === draft.snapshot) {
+    zoneOverrideSteps.value = draft.overrides;
+  }
+  if (versionInfo.value) {
+    versionInfo.value = { ...versionInfo.value, targetSelectorSchema: draft.schema };
+  }
+}
+
 async function saveDraft(publishAfter = false): Promise<boolean> {
   if (!editable.value || !versionInfo.value || saving.value) return false;
   if (!steps.value.length) {
@@ -866,6 +906,7 @@ async function saveDraft(publishAfter = false): Promise<boolean> {
   const versionId = versionInfo.value.id;
   const submittedStepsSnapshot = JSON.stringify(steps.value);
   const submittedTextsSnapshot = inputSchemaText.value;
+  const submittedTargets = captureZoneTargetDraft();
   // 参数映射可能含响应式嵌套对象，提交载荷必须拥有独立快照。
   const graph: Api.Automation.WorkflowGraph = JSON.parse(JSON.stringify(buildGraph(payload.mappings)));
 
@@ -880,11 +921,13 @@ async function saveDraft(publishAfter = false): Promise<boolean> {
     }
     saveErrors.value = [];
     const { error: patchError } = await fetchUpdateWorkflowVersion(versionId, {
-      inputSchema: payload.inputSchema
+      inputSchema: payload.inputSchema,
+      targetSelectorSchema: submittedTargets.schema
     });
     if (patchError) return false;
     stepsSnapshot.value = submittedStepsSnapshot;
     textsSnapshot.value = submittedTextsSnapshot;
+    syncZoneTargetDraft(submittedTargets);
     window.$notification?.success('草稿已保存');
     if (publishAfter) {
       if (isDirty.value) {
@@ -970,6 +1013,13 @@ async function init() {
     versionInfo.value = current;
     graphData.value = graph;
     inputSchemaText.value = prettyJson(graph.inputSchema);
+    targetKind.value = versionInfo.value?.targetSelectorSchema?.kind === 'zone' ? 'zone' : 'host';
+    savedTargetKind.value = targetKind.value;
+    const overrides = current.targetSelectorSchema?.stepOverrides;
+    zoneOverrideSteps.value = Array.isArray(overrides)
+      ? overrides.filter((key): key is string => typeof key === 'string')
+      : [];
+    savedZoneOverrideSteps.value = zoneOverrideSteps.value;
     syncTextsSnapshot();
 
     const analysis = analyzeGraph(graph);
@@ -1221,6 +1271,10 @@ function structureResourceText(node: Api.Automation.GraphNode) {
               <ElForm label-width="110px" label-suffix="：" require-asterisk-position="left" class="max-w-640px py-8px">
                 <ElFormItem label="步骤名称">
                   <ElInput v-model="selectedStep.name" :disabled="!editable || saving" placeholder="如：前置检查" />
+                </ElFormItem>
+                <ElFormItem v-if="targetKind === 'zone'" label="区服参数引用">
+                  <ElInput :model-value="selectedStepZoneExpression" readonly />
+                  <div class="w-full text-12px text-gray-500">在资源参数中引用此表达式，获取本步骤配置的区服列表。</div>
                 </ElFormItem>
                 <ElFormItem label="步骤类型">
                   <ElRadioGroup
@@ -1627,6 +1681,27 @@ function structureResourceText(node: Api.Automation.GraphNode) {
                     placeholder='{"fields": [{"name": "branch", "label": "发布分支", "type": "string", "required": true}]}'
                   />
                   <div v-if="inputSchemaError" class="mt-4px text-12px text-red-500">{{ inputSchemaError }}</div>
+                </div>
+              </ElFormItem>
+              <ElFormItem label="任务目标类型">
+                <ElRadioGroup v-model="targetKind" :disabled="!editable">
+                  <ElRadio value="host">主机</ElRadio>
+                  <ElRadio value="zone">区服</ElRadio>
+                </ElRadioGroup>
+                <div v-if="targetKind === 'zone'" class="w-full text-12px text-gray-500">
+                  任务单按游戏项目选择区服。步骤可从 inputs.gameOpsTargets.stepZones 读取按步骤编号分组的区服。
+                </div>
+              </ElFormItem>
+              <ElFormItem v-if="targetKind === 'zone'" label="允许独立选服">
+                <div class="w-full">
+                  <ElCheckboxGroup v-model="zoneOverrideSteps" :disabled="!editable">
+                    <ElCheckbox v-for="step in supportedZoneOverrideSteps" :key="step.key" :value="step.key">
+                      {{ step.name }}
+                    </ElCheckbox>
+                  </ElCheckboxGroup>
+                  <p class="text-12px text-gray-500">
+                    仅对已按步骤区服参数执行的 API 或 Jenkins 资源开启。其余步骤继承任务单选服。
+                  </p>
                 </div>
               </ElFormItem>
               <ElFormItem v-if="prettyJson(versionInfo?.targetSelectorSchema)" label="目标参数说明">

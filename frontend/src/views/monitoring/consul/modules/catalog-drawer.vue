@@ -2,6 +2,7 @@
 import { computed, onUnmounted, ref, shallowRef, watch } from 'vue';
 import type { CatalogInstance, ConsulConnection } from '@/service/api/monitoring';
 import { getCatalogInstances, getCatalogServices, getConsulDatacenters } from '@/service/api/monitoring';
+import { $t } from '@/locales';
 
 defineOptions({ name: 'ConsulCatalogDrawer' });
 
@@ -47,7 +48,7 @@ async function loadInstances() {
       page: page.value
     });
     if (requestId !== sequence || !props.visible) return;
-    if (error) errorMessage.value = 'Catalog 实例读取失败，请检查连接和 Catalog / Health 读取权限。';
+    if (error) errorMessage.value = $t('page.monitoring.consul.catalog.instancesFailed');
     else if (data) {
       instances.value = data.list;
       total.value = data.total;
@@ -73,7 +74,7 @@ async function loadServices() {
   try {
     const { data, error } = await getCatalogServices(connection.id, datacenter.value);
     if (requestId !== listSequence || !props.visible) return;
-    if (error) errorMessage.value = 'Catalog 读取失败，请检查权限后重试。';
+    if (error) errorMessage.value = $t('page.monitoring.consul.catalog.readFailed');
     else if (data) services.value = data;
   } finally {
     if (requestId === listSequence) servicesLoading.value = false;
@@ -96,7 +97,7 @@ async function init() {
   if (requestId !== listSequence || !props.visible) return;
   if (error) {
     servicesLoading.value = false;
-    errorMessage.value = 'Datacenter 读取失败，请检查权限后重新打开。';
+    errorMessage.value = $t('page.monitoring.consul.catalog.datacenterFailed');
     return;
   }
   datacenters.value = data || [];
@@ -106,17 +107,15 @@ async function changeService() {
   page.value = 1;
   await loadInstances();
 }
+const healthTextMap: Record<string, string> = {
+  passing: $t('page.monitoring.consul.health.passing'),
+  warning: $t('page.monitoring.consul.health.warning'),
+  critical: $t('page.monitoring.consul.health.critical'),
+  unknown: $t('page.monitoring.consul.health.unknown')
+};
+
 function healthText(value: string) {
-  return (
-    (
-      {
-        passing: '正常',
-        warning: '警告',
-        critical: '异常',
-        unknown: '无检查结果'
-      } as Record<string, string>
-    )[value] || '未知'
-  );
+  return healthTextMap[value] || $t('page.monitoring.consul.health.unrecognized');
 }
 function showDetails(row: CatalogInstance) {
   details.value = JSON.stringify({ tags: row.tags, meta: row.meta }, null, 2);
@@ -141,12 +140,12 @@ onUnmounted(invalidate);
   <ElDrawer v-model="open" :title="`Catalog · ${connection?.name || ''}`" size="85%">
     <div class="flex-col gap-16px">
       <p class="text-12px text-[var(--el-text-color-secondary)]">
-        Catalog 只读浏览（跨 Node）；Catalog 中的 Node 不是当前 Agent 的写入地址。
+        {{ $t('page.monitoring.consul.catalog.description') }}
       </p>
       <ElForm inline label-width="80px" @submit.prevent="loadInstances">
         <ElFormItem label="Datacenter">
           <ElSelect v-model="datacenter" class="w-200px" @change="loadServices">
-            <ElOption label="连接默认" value="" />
+            <ElOption :label="$t('page.monitoring.consul.catalog.connectionDefault')" value="" />
             <ElOption v-for="dc in datacenters" :key="dc" :value="dc" :label="dc" />
           </ElSelect>
         </ElFormItem>
@@ -156,31 +155,49 @@ onUnmounted(invalidate);
             class="w-260px"
             filterable
             :loading="servicesLoading"
-            placeholder="请选择服务"
+            :placeholder="$t('page.monitoring.consul.catalog.selectService')"
             @change="changeService"
           >
             <ElOption v-for="item in services" :key="item.name" :value="item.name" :label="item.name" />
           </ElSelect>
         </ElFormItem>
         <ElFormItem>
-          <ElButton :disabled="!service" :loading="loading" @click="loadInstances">刷新实例</ElButton>
+          <ElButton :disabled="!service" :loading="loading" @click="loadInstances">
+            {{ $t('page.monitoring.consul.catalog.refreshInstances') }}
+          </ElButton>
         </ElFormItem>
       </ElForm>
       <ElAlert v-if="errorMessage" :title="errorMessage" type="error" :closable="false" />
       <ElTable v-loading="loading" :data="instances" border>
         <ElTableColumn prop="node" label="Node" min-width="150" align="center" show-overflow-tooltip />
         <ElTableColumn prop="id" label="Instance ID" min-width="190" align="center" show-overflow-tooltip />
-        <ElTableColumn prop="address" label="地址" min-width="150" align="center" show-overflow-tooltip />
-        <ElTableColumn prop="port" label="端口" width="90" align="center" />
+        <ElTableColumn
+          prop="address"
+          :label="$t('page.monitoring.consul.address')"
+          min-width="150"
+          align="center"
+          show-overflow-tooltip
+        />
+        <ElTableColumn prop="port" :label="$t('page.monitoring.consul.port')" width="90" align="center" />
         <ElTableColumn label="Health" width="130" align="center">
           <template #default="{ row }">{{ healthText(row.health) }}</template>
         </ElTableColumn>
-        <ElTableColumn label="操作" width="120" align="center">
+        <ElTableColumn :label="$t('common.operate')" width="120" align="center">
           <template #default="{ row }">
-            <ElButton link type="primary" @click="showDetails(row)">标签与 Meta</ElButton>
+            <ElButton link type="primary" @click="showDetails(row)">
+              {{ $t('page.monitoring.consul.tagsAndMeta') }}
+            </ElButton>
           </template>
         </ElTableColumn>
-        <template #empty><ElEmpty :description="service ? '暂无实例' : '请选择 Services 查看实例'" /></template>
+        <template #empty>
+          <ElEmpty
+            :description="
+              service
+                ? $t('page.monitoring.consul.catalog.noInstances')
+                : $t('page.monitoring.consul.catalog.selectServiceHint')
+            "
+          />
+        </template>
       </ElTable>
       <ElPagination
         v-model:current-page="page"
@@ -191,7 +208,7 @@ onUnmounted(invalidate);
         @current-change="loadInstances"
       />
     </div>
-    <ElDialog v-model="detailsVisible" title="标签与 Meta" width="640px">
+    <ElDialog v-model="detailsVisible" :title="$t('page.monitoring.consul.tagsAndMeta')" width="640px">
       <ElInput :model-value="details" type="textarea" :rows="15" readonly />
     </ElDialog>
   </ElDrawer>

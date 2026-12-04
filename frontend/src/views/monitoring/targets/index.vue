@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
+import { useRouter } from 'vue-router';
 import type { FormInstance } from 'element-plus';
 import { fetchGetHostList } from '@/service/api/cmdb';
 import type {
@@ -21,11 +22,14 @@ import {
   syncMonitoringTarget
 } from '@/service/api/monitoring';
 import { useAuth } from '@/hooks/business/auth';
+import { $t } from '@/locales';
 import HostImportDrawer from './modules/host-import-drawer.vue';
 
 defineOptions({ name: 'MonitoringTargets' });
 
 const { hasAuth } = useAuth();
+const router = useRouter();
+const hasPoliciesRoute = computed(() => router.hasRoute('monitoring_policies'));
 const importVisible = ref(false);
 const hostOptions = shallowRef<Api.Cmdb.HostRecord[]>([]);
 const hostLoading = ref(false);
@@ -35,10 +39,27 @@ let recordSequence = 0;
 const keyword = ref('');
 const query = ref('');
 const page = ref(1);
+const pageSize = ref(20);
 const total = ref(0);
 const rows = shallowRef<MonitoringTarget[]>([]);
 const connections = shallowRef<ConsulConnection[]>([]);
 const loading = ref(false);
+
+const columnChecks = ref<UI.TableColumnCheck[]>([
+  { prop: 'name', label: $t('page.monitoring.targets.name'), checked: true, visible: true },
+  { prop: 'kind', label: $t('page.monitoring.targets.kind'), checked: true, visible: true },
+  { prop: 'connection', label: $t('page.monitoring.targets.connection'), checked: true, visible: true },
+  { prop: 'address', label: $t('page.monitoring.targets.address'), checked: true, visible: true },
+  { prop: 'probe', label: $t('page.monitoring.targets.probe'), checked: true, visible: true },
+  { prop: 'source', label: $t('page.monitoring.targets.source'), checked: true, visible: true },
+  { prop: 'state', label: $t('page.monitoring.targets.syncState'), checked: true, visible: true },
+  { prop: 'interval', label: $t('page.monitoring.targets.interval'), checked: true, visible: true },
+  { prop: 'operate', label: $t('common.operate'), checked: true, visible: true }
+]);
+
+function isColumnVisible(prop: string) {
+  return columnChecks.value.some(column => column.prop === prop && column.checked);
+}
 const editor = ref(false);
 const editingId = ref<number>();
 const saving = ref(false);
@@ -50,26 +71,27 @@ const missingSelectedHost = computed(
 const metaText = ref('{}');
 const metaError = ref('');
 const rules = {
-  name: [{ required: true, message: '请输入目标名称', trigger: 'blur' }],
-  connection: [{ required: true, message: '请选择 Consul 连接', trigger: 'change' }],
-  address: [{ required: true, message: '请输入 Exporter 地址', trigger: 'blur' }],
-  probe_target: [{ required: true, message: '请输入探测地址', trigger: 'blur' }]
+  name: [{ required: true, message: $t('page.monitoring.targets.form.nameRequired'), trigger: 'blur' }],
+  connection: [{ required: true, message: $t('page.monitoring.targets.form.connectionRequired'), trigger: 'change' }],
+  address: [{ required: true, message: $t('page.monitoring.targets.form.addressRequired'), trigger: 'blur' }],
+  probe_target: [{ required: true, message: $t('page.monitoring.targets.form.probeTargetRequired'), trigger: 'blur' }]
 };
 const kinds: { value: TargetKind; label: string }[] = [
-  { value: 'host', label: '主机' },
-  { value: 'mysql', label: 'MySQL' },
-  { value: 'redis', label: 'Redis' },
-  { value: 'blackbox', label: '站点探测' }
+  { value: 'host', label: $t('page.monitoring.targets.kinds.host') },
+  { value: 'mysql', label: $t('page.monitoring.targets.kinds.mysql') },
+  { value: 'redis', label: $t('page.monitoring.targets.kinds.redis') },
+  { value: 'blackbox', label: $t('page.monitoring.targets.kinds.blackbox') }
 ];
 const busyId = ref<number>();
 const previewVisible = ref(false);
-const previewTitle = ref('注册预览');
+const previewTitle = ref($t('page.monitoring.targets.registerPreview'));
 const previewContent = ref('');
 const previewNote = ref('');
 const recordsVisible = ref(false);
 const records = shallowRef<MonitoringSyncRecord[]>([]);
 const recordsTotal = ref(0);
 const recordsPage = ref(1);
+const recordsPageSize = ref(20);
 const selectedTarget = shallowRef<MonitoringTarget>();
 const recordsLoading = ref(false);
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -99,7 +121,7 @@ async function load() {
   loading.value = true;
   if (timer) clearTimeout(timer);
   try {
-    const { data, error } = await getMonitoringTargets(page.value, query.value);
+    const { data, error } = await getMonitoringTargets(page.value, query.value, pageSize.value);
     if (disposed || sequence !== loadSequence) return;
     if (!error && data) {
       rows.value = data.list;
@@ -124,23 +146,25 @@ function reset() {
   keyword.value = '';
   search();
 }
+function handleSizeChange() {
+  page.value = 1;
+  load();
+}
 function kindLabel(value: string) {
   return kinds.find(item => item.value === value)?.label || value;
 }
+const stateTextMap: Record<string, string> = {
+  queued: $t('page.monitoring.targets.states.queued'),
+  running: $t('page.monitoring.targets.states.running'),
+  succeeded: $t('page.monitoring.targets.states.succeeded'),
+  failed: $t('page.monitoring.targets.states.failed'),
+  synced: $t('page.monitoring.targets.states.synced'),
+  pending: $t('page.monitoring.targets.states.pending'),
+  unregistered: $t('page.monitoring.targets.states.unregistered')
+};
+
 function stateLabel(value: string) {
-  return (
-    (
-      {
-        queued: '排队中',
-        running: '同步中',
-        succeeded: '成功',
-        failed: '失败',
-        synced: '已同步',
-        pending: '有修改待同步',
-        unregistered: '未注册'
-      } as Record<string, string>
-    )[value] || value
-  );
+  return stateTextMap[value] || value;
 }
 function stateType(value: string): 'success' | 'danger' | 'warning' | 'info' {
   if (value === 'synced' || value === 'succeeded') return 'success';
@@ -203,7 +227,7 @@ function parseMeta(): Record<string, string> | undefined {
       throw new Error('invalid');
     return Object.fromEntries(Object.entries(parsed).map(([key, value]) => [key, String(value)]));
   } catch {
-    metaError.value = 'Meta 必须是键值均为字符串的 JSON 对象';
+    metaError.value = $t('page.monitoring.targets.form.metaInvalid');
     return undefined;
   }
 }
@@ -219,7 +243,7 @@ async function save() {
     });
     if (!error) {
       editor.value = false;
-      window.$notification?.success('保存成功，请同步以更新 Consul');
+      window.$notification?.success($t('page.monitoring.targets.saveSuccess'));
       await load();
     }
   } finally {
@@ -229,16 +253,16 @@ async function save() {
 async function preview(row: MonitoringTarget) {
   const { data, error } = await previewMonitoringTarget(row.id);
   if (!error && data) {
-    previewTitle.value = '注册预览';
+    previewTitle.value = $t('page.monitoring.targets.registerPreview');
     previewContent.value = JSON.stringify(data, null, 2);
-    previewNote.value = '预览不会写入 Consul。';
+    previewNote.value = $t('page.monitoring.targets.registerPreviewNote');
     previewVisible.value = true;
   }
 }
 async function config(row: MonitoringTarget) {
   const { data, error } = await getPrometheusConfig(row.connection);
   if (!error && data) {
-    previewTitle.value = 'Prometheus 配置';
+    previewTitle.value = $t('page.monitoring.targets.prometheusConfig');
     previewContent.value = data.config;
     previewNote.value = data.note;
     previewVisible.value = true;
@@ -247,7 +271,7 @@ async function config(row: MonitoringTarget) {
 async function showRules(row: MonitoringTarget) {
   const { data, error } = await getMonitoringAlertRules(row.connection);
   if (!error && data) {
-    previewTitle.value = '基础告警规则';
+    previewTitle.value = $t('page.monitoring.targets.baseAlertRules');
     previewContent.value = data.config;
     previewNote.value = data.note;
     previewVisible.value = true;
@@ -258,7 +282,7 @@ async function operate(row: MonitoringTarget, operation: 'sync' | 'deregister') 
   try {
     const { error } = await syncMonitoringTarget(row.id, operation);
     if (!error) {
-      window.$notification?.success('已提交，请查看同步状态与记录');
+      window.$notification?.success($t('page.monitoring.targets.submitted'));
       await load();
     }
   } finally {
@@ -282,7 +306,7 @@ async function loadRecords() {
   const sequence = recordSequence;
   recordsLoading.value = true;
   try {
-    const { data, error } = await getMonitoringRecords(target.id, recordsPage.value);
+    const { data, error } = await getMonitoringRecords(target.id, recordsPage.value, recordsPageSize.value);
     if (disposed || sequence !== recordSequence) return;
     if (!error && data) {
       records.value = data.list;
@@ -291,6 +315,10 @@ async function loadRecords() {
   } finally {
     if (sequence === recordSequence) recordsLoading.value = false;
   }
+}
+function handleRecordsSizeChange() {
+  recordsPage.value = 1;
+  loadRecords();
 }
 async function showRecords(row: MonitoringTarget) {
   selectedTarget.value = row;
@@ -310,8 +338,14 @@ async function openImport() {
     importVisible.value = true;
   }
 }
+const triggerTextMap: Record<string, string> = {
+  manual: $t('page.monitoring.targets.triggers.manual'),
+  batch: $t('page.monitoring.targets.triggers.batch'),
+  automatic: $t('page.monitoring.targets.triggers.automatic')
+};
+
 function triggerLabel(value: string) {
-  return ({ manual: '手动', batch: '批量接入', automatic: '定时同步' } as Record<string, string>)[value] || value;
+  return triggerTextMap[value] || value;
 }
 
 async function searchHosts(hostQuery: string) {
@@ -335,6 +369,12 @@ function selectHost(id: number | null | undefined) {
   const host = hostOptions.value.find(item => item.id === id);
   if (host && !form.value.address) form.value.address = host.internalIp || host.externalIp || '';
 }
+function hostOptionLabel(host: Api.Cmdb.HostRecord) {
+  return $t('page.monitoring.targets.form.hostOption', {
+    hostname: host.hostname,
+    address: host.internalIp || host.externalIp || $t('page.monitoring.targets.form.noIp')
+  });
+}
 
 onMounted(init);
 onUnmounted(() => {
@@ -347,120 +387,208 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="flex-col-stretch gap-16px">
-    <SearchPanel @search="search" @reset="reset">
+  <div class="min-h-500px flex-col-stretch gap-16px overflow-hidden lt-sm:overflow-auto">
+    <SearchPanel @reset="reset" @search="search">
       <ElForm label-width="80px" @submit.prevent="search">
-        <ElFormItem label="关键词">
-          <ElInput v-model="keyword" clearable placeholder="目标名称 / 地址 / 实例 ID" @keyup.enter="search" />
+        <ElFormItem :label="$t('page.monitoring.targets.keyword')">
+          <ElInput
+            v-model="keyword"
+            clearable
+            :placeholder="$t('page.monitoring.targets.keywordPlaceholder')"
+            @keyup.enter="search"
+          />
         </ElFormItem>
       </ElForm>
     </SearchPanel>
-    <ElCard class="card-wrapper">
+    <ElCard class="card-wrapper sm:flex-1-hidden">
       <template #header>
-        <div class="flex items-center justify-between gap-12px">
-          <span>监控目标</span>
-          <div class="flex gap-8px">
-            <ElButton v-if="hasAuth('monitoring.target:create')" type="primary" @click="add">新增目标</ElButton>
-            <ElButton v-if="hasAuth('monitoring.target:host_import')" @click="openImport">从资产接入</ElButton>
-            <ElButton :loading="loading" @click="load">刷新</ElButton>
+        <div class="flex items-center justify-between">
+          <p>{{ $t('page.monitoring.targets.title') }}</p>
+          <div class="flex items-center gap-8px">
+            <ElButton v-if="hasAuth('monitoring.target:host_import')" @click="openImport">
+              {{ $t('page.monitoring.targets.importFromAssets') }}
+            </ElButton>
+            <TableHeaderOperation
+              v-model:columns="columnChecks"
+              :loading="loading"
+              :show-add="hasAuth('monitoring.target:create')"
+              :show-batch-delete="false"
+              @add="add"
+              @refresh="load"
+            />
           </div>
         </div>
       </template>
-      <ElTable v-loading="loading" :data="rows" border>
-        <ElTableColumn prop="name" label="名称" min-width="130" align="center" show-overflow-tooltip />
-        <ElTableColumn label="类型" width="100" align="center">
-          <template #default="{ row }">{{ kindLabel(row.kind) }}</template>
-        </ElTableColumn>
-        <ElTableColumn
-          prop="connection_name"
-          label="Consul 连接"
-          min-width="130"
-          align="center"
-          show-overflow-tooltip
-        />
-        <ElTableColumn label="Exporter 地址" min-width="180" align="center" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.address }}:{{ row.port }}</template>
-        </ElTableColumn>
-        <ElTableColumn prop="probe_target" label="探测目标" min-width="170" align="center" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.kind === 'blackbox' ? row.probe_target : '—' }}</template>
-        </ElTableColumn>
-        <ElTableColumn label="同步状态" width="140" align="center">
-          <template #default="{ row }">
-            <ElTag :type="stateType(row.sync_state)">{{ stateLabel(row.sync_state) }}</ElTag>
-          </template>
-        </ElTableColumn>
-        <ElTableColumn label="定时同步" width="130" align="center">
-          <template #default="{ row }">
-            {{ row.sync_interval_minutes ? `每 ${row.sync_interval_minutes} 分钟` : '关闭' }}
-          </template>
-        </ElTableColumn>
-        <ElTableColumn label="操作" width="360" align="center" fixed="right">
-          <template #default="{ row }">
-            <ElButton
-              v-if="hasAuth('monitoring.target:update')"
-              link
-              type="primary"
-              :disabled="isBusy(row)"
-              @click="edit(row)"
-            >
-              编辑
-            </ElButton>
-            <ElButton link type="primary" @click="preview(row)">预览</ElButton>
-            <ElButton
-              v-if="hasAuth('monitoring.target:sync')"
-              link
-              type="primary"
-              :disabled="isBusy(row)"
-              @click="register(row)"
-            >
-              同步
-            </ElButton>
-            <ElButton link type="primary" @click="showRecords(row)">记录</ElButton>
-            <ElDropdown trigger="click">
-              <ElButton link type="primary" class="ml-12px">更多</ElButton>
-              <template #dropdown>
-                <ElDropdownMenu>
-                  <ElDropdownItem @click="config(row)">Prometheus 配置</ElDropdownItem>
-                  <ElDropdownItem @click="showRules(row)">基础告警规则</ElDropdownItem>
-                  <ElDropdownItem v-if="hasAuth('monitoring.target:deregister')" :disabled="isBusy(row)">
-                    <ElPopconfirm
-                      title="确认注销？将暂停定时同步，并从当前 Agent 移除此目标的注册。"
-                      @confirm="deregister(row)"
+      <div class="h-[calc(100%-52px)]">
+        <ElTable v-loading="loading" height="100%" border class="sm:h-full" :data="rows">
+          <ElTableColumn
+            v-if="isColumnVisible('name')"
+            prop="name"
+            :label="$t('page.monitoring.targets.name')"
+            min-width="130"
+            align="center"
+            show-overflow-tooltip
+          />
+          <ElTableColumn
+            v-if="isColumnVisible('kind')"
+            :label="$t('page.monitoring.targets.kind')"
+            width="100"
+            align="center"
+          >
+            <template #default="{ row }">{{ kindLabel(row.kind) }}</template>
+          </ElTableColumn>
+          <ElTableColumn
+            v-if="isColumnVisible('connection')"
+            prop="connection_name"
+            :label="$t('page.monitoring.targets.connection')"
+            min-width="130"
+            align="center"
+            show-overflow-tooltip
+          />
+          <ElTableColumn
+            v-if="isColumnVisible('address')"
+            :label="$t('page.monitoring.targets.address')"
+            min-width="180"
+            align="center"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">{{ row.address }}:{{ row.port }}</template>
+          </ElTableColumn>
+          <ElTableColumn
+            v-if="isColumnVisible('probe')"
+            prop="probe_target"
+            :label="$t('page.monitoring.targets.probe')"
+            min-width="170"
+            align="center"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">{{ row.kind === 'blackbox' ? row.probe_target : '—' }}</template>
+          </ElTableColumn>
+          <ElTableColumn v-if="isColumnVisible('source')" :label="$t('page.monitoring.targets.source')" min-width="130">
+            <template #default="{ row }">
+              <RouterLink
+                v-if="row.enrollment_policy_name && hasPoliciesRoute"
+                class="text-primary"
+                :to="{ name: 'monitoring_policies', query: { search: row.enrollment_policy_name } }"
+              >
+                {{ row.enrollment_policy_name }}
+              </RouterLink>
+              <span v-else>{{ row.enrollment_policy_name || $t('page.monitoring.targets.manualOrBatch') }}</span>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            v-if="isColumnVisible('state')"
+            :label="$t('page.monitoring.targets.syncState')"
+            width="140"
+            align="center"
+          >
+            <template #default="{ row }">
+              <ElTag :type="stateType(row.sync_state)">{{ stateLabel(row.sync_state) }}</ElTag>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            v-if="isColumnVisible('interval')"
+            :label="$t('page.monitoring.targets.interval')"
+            width="130"
+            align="center"
+          >
+            <template #default="{ row }">
+              {{
+                row.sync_interval_minutes
+                  ? $t('page.monitoring.targets.intervalMinutes', { minutes: row.sync_interval_minutes })
+                  : $t('page.monitoring.targets.intervalOff')
+              }}
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            v-if="isColumnVisible('operate')"
+            :label="$t('common.operate')"
+            width="360"
+            align="center"
+            fixed="right"
+          >
+            <template #default="{ row }">
+              <ElButton
+                v-if="hasAuth('monitoring.target:update')"
+                link
+                type="primary"
+                :disabled="isBusy(row)"
+                @click="edit(row)"
+              >
+                {{ $t('common.edit') }}
+              </ElButton>
+              <ElButton link type="primary" @click="preview(row)">
+                {{ $t('page.monitoring.targets.preview') }}
+              </ElButton>
+              <ElButton
+                v-if="hasAuth('monitoring.target:sync')"
+                link
+                type="primary"
+                :disabled="isBusy(row)"
+                @click="register(row)"
+              >
+                {{ $t('page.monitoring.targets.sync') }}
+              </ElButton>
+              <ElButton link type="primary" @click="showRecords(row)">
+                {{ $t('page.monitoring.targets.records') }}
+              </ElButton>
+              <ElDropdown trigger="click">
+                <ElButton link type="primary" class="ml-12px">{{ $t('page.monitoring.targets.more') }}</ElButton>
+                <template #dropdown>
+                  <ElDropdownMenu>
+                    <ElDropdownItem @click="config(row)">
+                      {{ $t('page.monitoring.targets.prometheusConfig') }}
+                    </ElDropdownItem>
+                    <ElDropdownItem @click="showRules(row)">
+                      {{ $t('page.monitoring.targets.baseAlertRules') }}
+                    </ElDropdownItem>
+                    <ElDropdownItem v-if="hasAuth('monitoring.target:deregister')" :disabled="isBusy(row)">
+                      <ElPopconfirm :title="$t('page.monitoring.targets.deregisterConfirm')" @confirm="deregister(row)">
+                        <template #reference>
+                          <span>{{ $t('page.monitoring.targets.deregisterService') }}</span>
+                        </template>
+                      </ElPopconfirm>
+                    </ElDropdownItem>
+                    <ElDropdownItem
+                      v-if="hasAuth('monitoring.target:delete')"
+                      :disabled="row.registered || row.registration_uncertain || isBusy(row)"
                     >
-                      <template #reference><span>注销服务</span></template>
-                    </ElPopconfirm>
-                  </ElDropdownItem>
-                  <ElDropdownItem
-                    v-if="hasAuth('monitoring.target:delete')"
-                    :disabled="row.registered || row.registration_uncertain || isBusy(row)"
-                  >
-                    <ElPopconfirm title="确认删除目标？历史同步记录仍会保留。" @confirm="remove(row)">
-                      <template #reference><span>删除目标</span></template>
-                    </ElPopconfirm>
-                  </ElDropdownItem>
-                </ElDropdownMenu>
-              </template>
-            </ElDropdown>
+                      <ElPopconfirm :title="$t('page.monitoring.targets.deleteConfirm')" @confirm="remove(row)">
+                        <template #reference>
+                          <span>{{ $t('page.monitoring.targets.deleteTarget') }}</span>
+                        </template>
+                      </ElPopconfirm>
+                    </ElDropdownItem>
+                  </ElDropdownMenu>
+                </template>
+              </ElDropdown>
+            </template>
+          </ElTableColumn>
+          <template #empty>
+            <ElEmpty :description="$t('page.monitoring.targets.empty')">
+              <ElButton v-if="hasAuth('monitoring.target:create')" @click="add">
+                {{ $t('page.monitoring.targets.addTarget') }}
+              </ElButton>
+            </ElEmpty>
           </template>
-        </ElTableColumn>
-        <template #empty>
-          <ElEmpty description="暂无监控目标">
-            <ElButton v-if="hasAuth('monitoring.target:create')" @click="add">新增目标</ElButton>
-          </ElEmpty>
-        </template>
-      </ElTable>
-      <ElPagination
-        v-model:current-page="page"
-        class="mt-16px justify-end"
-        :page-size="20"
-        :total="total"
-        layout="total, prev, pager, next"
-        @current-change="load"
-      />
+        </ElTable>
+      </div>
+      <div class="mt-20px flex justify-end">
+        <ElPagination
+          v-if="total"
+          v-model:current-page="page"
+          v-model:page-size="pageSize"
+          :total="total"
+          :page-sizes="[10, 20, 50, 100]"
+          layout="total,prev,pager,next,sizes"
+          @current-change="load"
+          @size-change="handleSizeChange"
+        />
+      </div>
     </ElCard>
     <ElDrawer
       v-model="editor"
-      :title="editingId ? '编辑监控目标' : '新增监控目标'"
+      :title="editingId ? $t('page.monitoring.targets.editTitle') : $t('page.monitoring.targets.addTitle')"
       size="640px"
       :close-on-click-modal="false"
     >
@@ -472,10 +600,15 @@ onUnmounted(() => {
         label-suffix="："
         require-asterisk-position="left"
       >
-        <ElFormItem label="目标名称" prop="name"><ElInput v-model="form.name" maxlength="128" /></ElFormItem>
+        <ElFormItem :label="$t('page.monitoring.targets.form.name')" prop="name">
+          <ElInput v-model="form.name" maxlength="128" />
+        </ElFormItem>
         <ElFormItem>
           <template #label>
-            <FormLabelHelp label="关联主机" :help="['可选；关联 CMDB 主机后，可在定时同步时跟随资产 IP。']" />
+            <FormLabelHelp
+              :label="$t('page.monitoring.targets.form.host')"
+              :help="[$t('page.monitoring.targets.form.hostHelp')]"
+            />
           </template>
           <ElSelect
             v-model="form.host"
@@ -485,23 +618,29 @@ onUnmounted(() => {
             :remote-method="searchHosts"
             :loading="hostLoading"
             class="w-full"
-            placeholder="可选，输入主机名或 IP 搜索"
+            :placeholder="$t('page.monitoring.targets.form.hostPlaceholder')"
             @change="selectHost"
           >
-            <ElOption v-if="form.host && missingSelectedHost" :value="form.host" :label="`已关联主机 #${form.host}`" />
             <ElOption
-              v-for="host in hostOptions"
-              :key="host.id"
-              :value="host.id"
-              :label="`${host.hostname} · ${host.internalIp || host.externalIp || '无 IP'}`"
+              v-if="form.host && missingSelectedHost"
+              :value="form.host"
+              :label="$t('page.monitoring.targets.form.linkedHostOption', { id: form.host })"
             />
+            <ElOption v-for="host in hostOptions" :key="host.id" :value="host.id" :label="hostOptionLabel(host)" />
           </ElSelect>
         </ElFormItem>
         <ElFormItem prop="connection">
           <template #label>
-            <FormLabelHelp label="Consul 连接" :help="['服务注册到该 Agent；停用的连接不可选择。']" />
+            <FormLabelHelp
+              :label="$t('page.monitoring.targets.form.connection')"
+              :help="[$t('page.monitoring.targets.form.connectionHelp')]"
+            />
           </template>
-          <ElSelect v-model="form.connection" class="w-full" placeholder="请选择已配置连接">
+          <ElSelect
+            v-model="form.connection"
+            class="w-full"
+            :placeholder="$t('page.monitoring.targets.form.connectionPlaceholder')"
+          >
             <ElOption
               v-for="item in connections"
               :key="item.id"
@@ -514,25 +653,26 @@ onUnmounted(() => {
         <ElFormItem>
           <template #label>
             <FormLabelHelp
-              label="目标类型"
-              :help="[
-                'host / mysql / redis：按固定 Exporter 地址注册；',
-                'blackbox：填写 Blackbox Exporter 地址，并单独配置探测地址与探测模块。'
-              ]"
+              :label="$t('page.monitoring.targets.form.kind')"
+              :help="[$t('page.monitoring.targets.form.kindHelp1'), $t('page.monitoring.targets.form.kindHelp2')]"
             />
           </template>
           <ElRadioGroup v-model="form.kind" @change="changeKind">
             <ElRadio v-for="kind in kinds" :key="kind.value" :value="kind.value">{{ kind.label }}</ElRadio>
           </ElRadioGroup>
         </ElFormItem>
-        <ElFormItem label="Exporter 地址" prop="address">
+        <ElFormItem :label="$t('page.monitoring.targets.form.address')" prop="address">
           <div class="w-full">
-            <ElInput v-model="form.address" placeholder="IP 或主机名，不包含协议和路径" maxlength="255" />
+            <ElInput
+              v-model="form.address"
+              :placeholder="$t('page.monitoring.targets.form.addressPlaceholder')"
+              maxlength="255"
+            />
             <p class="mt-6px text-12px text-[var(--el-text-color-secondary)]">
               {{
                 form.kind === 'blackbox'
-                  ? '填写 Blackbox Exporter 地址，探测 URL 单独填写。'
-                  : '填写已部署的 Exporter 地址；保存目标不会安装 Exporter。'
+                  ? $t('page.monitoring.targets.form.addressHintBlackbox')
+                  : $t('page.monitoring.targets.form.addressHint')
               }}
             </p>
           </div>
@@ -540,36 +680,36 @@ onUnmounted(() => {
         <ElFormItem>
           <template #label>
             <FormLabelHelp
-              label="Exporter 端口"
-              :help="['Exporter 监听端口；node_exporter 常用 9100，blackbox_exporter 常用 9115。']"
+              :label="$t('page.monitoring.targets.form.port')"
+              :help="[$t('page.monitoring.targets.form.portHelp')]"
             />
           </template>
           <ElInputNumber v-model="form.port" :min="1" :max="65535" controls-position="right" />
         </ElFormItem>
         <template v-if="form.kind === 'blackbox'">
-          <ElFormItem label="探测地址" prop="probe_target">
+          <ElFormItem :label="$t('page.monitoring.targets.form.probeTarget')" prop="probe_target">
             <ElInput v-model="form.probe_target" placeholder="https://example.com/health" maxlength="2048" />
           </ElFormItem>
-          <ElFormItem label="探测模块">
+          <ElFormItem :label="$t('page.monitoring.targets.form.probeModule')">
             <ElInput v-model="form.probe_module" placeholder="http_2xx" maxlength="128" />
           </ElFormItem>
         </template>
-        <ElFormItem label="健康检查">
+        <ElFormItem :label="$t('page.monitoring.targets.form.healthCheck')">
           <div>
             <ElRadioGroup v-model="form.check_enabled">
-              <ElRadio :value="false">不配置</ElRadio>
-              <ElRadio :value="true">TCP 检查</ElRadio>
+              <ElRadio :value="false">{{ $t('page.monitoring.targets.form.healthCheckNone') }}</ElRadio>
+              <ElRadio :value="true">{{ $t('page.monitoring.targets.form.healthCheckTcp') }}</ElRadio>
             </ElRadioGroup>
             <p class="mt-6px text-12px text-[var(--el-text-color-secondary)]">
-              TCP 检查仅反映 Exporter 端口连通性，不代表业务或探测 URL 健康。
+              {{ $t('page.monitoring.targets.form.healthCheckHint') }}
             </p>
           </div>
         </ElFormItem>
         <ElFormItem>
           <template #label>
             <FormLabelHelp
-              label="标签"
-              :help="['写入 Consul 服务 Tags，可用于 Prometheus relabel 或 Catalog 过滤。']"
+              :label="$t('page.monitoring.targets.form.tags')"
+              :help="[$t('page.monitoring.targets.form.tagsHelp')]"
             />
           </template>
           <ElSelect
@@ -579,54 +719,56 @@ onUnmounted(() => {
             allow-create
             default-first-option
             class="w-full"
-            placeholder="输入标签后回车"
+            :placeholder="$t('page.monitoring.targets.form.tagsPlaceholder')"
           />
         </ElFormItem>
         <ElFormItem :error="metaError">
           <template #label>
             <FormLabelHelp
-              label="Meta"
-              :help="[
-                'JSON 对象，写入 Consul 服务 Meta；平台托管标记由系统维护，请勿覆盖。',
-                '如 {&quot;environment&quot;: &quot;production&quot;}'
-              ]"
+              :label="$t('page.monitoring.targets.form.meta')"
+              :help="[$t('page.monitoring.targets.form.metaHelp1'), $t('page.monitoring.targets.form.metaHelp2')]"
             />
           </template>
           <ElInput v-model="metaText" type="textarea" :rows="4" placeholder='{"environment": "production"}' />
         </ElFormItem>
-        <ElFormItem label="定时同步">
+        <ElFormItem :label="$t('page.monitoring.targets.form.interval')">
           <div>
             <ElInputNumber v-model="form.sync_interval_minutes" :min="0" :max="10080" controls-position="right" />
-            <span class="ml-8px">分钟</span>
+            <span class="ml-8px">{{ $t('page.monitoring.targets.form.intervalUnit') }}</span>
             <p class="mt-6px text-12px text-[var(--el-text-color-secondary)]">
-              0 为关闭；启用后由当前账号授权执行，权限失效会暂停任务。
+              {{ $t('page.monitoring.targets.form.intervalHint') }}
             </p>
           </div>
         </ElFormItem>
-        <ElFormItem label="跟随资产 IP">
+        <ElFormItem :label="$t('page.monitoring.targets.form.followHostAddress')">
           <div>
             <ElRadioGroup v-model="form.follow_host_address">
-              <ElRadio :value="false">保持当前地址</ElRadio>
-              <ElRadio :value="true" :disabled="!form.host">跟随关联主机</ElRadio>
+              <ElRadio :value="false">{{ $t('page.monitoring.targets.form.keepAddress') }}</ElRadio>
+              <ElRadio :value="true" :disabled="!form.host">
+                {{ $t('page.monitoring.targets.form.followHost') }}
+              </ElRadio>
             </ElRadioGroup>
             <p class="mt-6px text-12px text-[var(--el-text-color-secondary)]">
-              仅在定时同步时更新 Exporter 地址，其他配置保持不变。
+              {{ $t('page.monitoring.targets.form.followHostAddressHint') }}
             </p>
           </div>
         </ElFormItem>
         <ElFormItem v-if="form.follow_host_address">
           <template #label>
-            <FormLabelHelp label="地址来源" :help="['跟随资产 IP 时，选择使用主机的内网或外网地址。']" />
+            <FormLabelHelp
+              :label="$t('page.monitoring.targets.form.addressSource')"
+              :help="[$t('page.monitoring.targets.form.addressSourceHelp')]"
+            />
           </template>
           <ElRadioGroup v-model="form.address_source">
-            <ElRadio value="internal">内网 IP</ElRadio>
-            <ElRadio value="external">外网 IP</ElRadio>
+            <ElRadio value="internal">{{ $t('page.monitoring.targets.form.internalIp') }}</ElRadio>
+            <ElRadio value="external">{{ $t('page.monitoring.targets.form.externalIp') }}</ElRadio>
           </ElRadioGroup>
         </ElFormItem>
       </ElForm>
       <template #footer>
-        <ElButton :disabled="saving" @click="closeEditor">取消</ElButton>
-        <ElButton type="primary" :loading="saving" @click="save">保存</ElButton>
+        <ElButton :disabled="saving" @click="closeEditor">{{ $t('common.cancel') }}</ElButton>
+        <ElButton type="primary" :loading="saving" @click="save">{{ $t('page.monitoring.targets.save') }}</ElButton>
       </template>
     </ElDrawer>
     <ElDialog v-model="previewVisible" :title="previewTitle" width="760px">
@@ -635,36 +777,62 @@ onUnmounted(() => {
       </p>
       <ElInput :model-value="previewContent" type="textarea" :rows="22" readonly />
     </ElDialog>
-    <ElDrawer v-model="recordsVisible" :title="`同步记录 · ${selectedTarget?.name || ''}`" size="80%">
+    <ElDrawer
+      v-model="recordsVisible"
+      :title="$t('page.monitoring.targets.recordsDrawer.title', { name: selectedTarget?.name || '' })"
+      size="80%"
+    >
       <div class="mb-16px flex justify-end">
-        <ElButton :loading="recordsLoading" @click="loadRecords">刷新</ElButton>
+        <ElButton :loading="recordsLoading" @click="loadRecords">{{ $t('common.refresh') }}</ElButton>
       </div>
       <ElTable v-loading="recordsLoading" :data="records" border>
         <ElTableColumn prop="id" label="ID" width="80" align="center" />
-        <ElTableColumn label="触发来源" width="110" align="center">
+        <ElTableColumn :label="$t('page.monitoring.targets.recordsDrawer.trigger')" width="110" align="center">
           <template #default="{ row }">{{ triggerLabel(row.trigger) }}</template>
         </ElTableColumn>
-        <ElTableColumn label="操作" width="100" align="center">
-          <template #default="{ row }">{{ row.operation === 'register' ? '注册 / 更新' : '注销' }}</template>
+        <ElTableColumn :label="$t('common.operate')" width="100" align="center">
+          <template #default="{ row }">
+            {{
+              row.operation === 'register'
+                ? $t('page.monitoring.targets.recordsDrawer.registerOrUpdate')
+                : $t('page.monitoring.targets.recordsDrawer.deregister')
+            }}
+          </template>
         </ElTableColumn>
-        <ElTableColumn label="状态" width="100" align="center">
+        <ElTableColumn :label="$t('page.monitoring.targets.recordsDrawer.status')" width="100" align="center">
           <template #default="{ row }">
             <ElTag :type="stateType(row.status)">{{ stateLabel(row.status) }}</ElTag>
           </template>
         </ElTableColumn>
-        <ElTableColumn prop="created_at" label="提交时间" min-width="170" align="center" show-overflow-tooltip />
-        <ElTableColumn prop="error" label="错误信息" min-width="260" align="center" show-overflow-tooltip>
+        <ElTableColumn
+          prop="created_at"
+          :label="$t('page.monitoring.targets.recordsDrawer.createdAt')"
+          min-width="170"
+          align="center"
+          show-overflow-tooltip
+        />
+        <ElTableColumn
+          prop="error"
+          :label="$t('page.monitoring.targets.recordsDrawer.error')"
+          min-width="260"
+          align="center"
+          show-overflow-tooltip
+        >
           <template #default="{ row }">{{ row.error || '—' }}</template>
         </ElTableColumn>
       </ElTable>
-      <ElPagination
-        v-model:current-page="recordsPage"
-        class="mt-16px justify-end"
-        :page-size="20"
-        :total="recordsTotal"
-        layout="total, prev, pager, next"
-        @current-change="loadRecords"
-      />
+      <div class="mt-20px flex justify-end">
+        <ElPagination
+          v-if="recordsTotal"
+          v-model:current-page="recordsPage"
+          v-model:page-size="recordsPageSize"
+          :total="recordsTotal"
+          :page-sizes="[10, 20, 50, 100]"
+          layout="total,prev,pager,next,sizes"
+          @current-change="loadRecords"
+          @size-change="handleRecordsSizeChange"
+        />
+      </div>
     </ElDrawer>
     <HostImportDrawer v-model:visible="importVisible" :connections="connections" @completed="load" />
   </div>

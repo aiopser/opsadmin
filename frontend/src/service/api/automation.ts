@@ -293,7 +293,10 @@ export function fetchValidateWorkflowVersion(versionId: number) {
 }
 
 /** 更新工作流版本全局信息（PATCH /workflow-versions/{id}，仅草稿；graph 接口不写 inputSchema） */
-export function fetchUpdateWorkflowVersion(versionId: number, data: { inputSchema?: Record<string, unknown> }) {
+export function fetchUpdateWorkflowVersion(
+  versionId: number,
+  data: { inputSchema?: Record<string, unknown>; targetSelectorSchema?: Record<string, unknown> }
+) {
   return request<Api.Automation.WorkflowVersionRecord>({
     url: `/api/v1/automation/workflow-versions/${versionId}`,
     method: 'patch',

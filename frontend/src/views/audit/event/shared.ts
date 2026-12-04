@@ -6,7 +6,6 @@ type Label = Record<Locale, string>;
 const resourceLabels: Record<string, Label> = {
   cloud_policy: { zh: '云采集策略', en: 'Cloud collection policy' },
   security_subscription: { zh: '漏洞订阅', en: 'Security subscription' },
-  jumpserver_connection: { zh: 'JumpServer 连接', en: 'JumpServer connection' },
   enrollment_policy: { zh: '动态纳管策略', en: 'Enrollment policy' },
   monitoring_target: { zh: '监控目标', en: 'Monitoring target' },
   consul_connection: { zh: 'Consul 连接', en: 'Consul connection' },

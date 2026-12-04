@@ -45,20 +45,6 @@ ADDITIONAL_PERMISSIONS = [
         )
         for action in ("preview", "run", "enable", "pause")
     ],
-    *crud(
-        "integrations.jumpserver",
-        "/api/v1/integrations/jumpserver/connections",
-        "JumpServer连接",
-    ),
-    *[
-        api(
-            f"integrations.jumpserver.{action}",
-            f"/api/v1/integrations/jumpserver/connections/:id/{action}",
-            "GET" if action == "records" else "POST",
-            "JumpServer" + action,
-        )
-        for action in ("test", "preview", "confirm", "records")
-    ],
     *crud("security.subscription", "/api/v1/security/subscriptions", "漏洞订阅"),
     api(
         "security.subscription.collect",
@@ -98,25 +84,6 @@ ADDITIONAL_MENU_API_PERMISSIONS = {
         "monitoring.enrollment.pause",
         "monitoring.enrollment.preview",
         "monitoring.target.sync",
-        "cmdb.host.list",
-        "cmdb.host.detail",
-        "cmdb.host_group.list",
-    ),
-    "menu.monitoring.integrations": (
-        "integrations.jumpserver.list",
-        "integrations.jumpserver.detail",
-        "integrations.jumpserver.records",
-    ),
-    "integrations.jumpserver:manage": (
-        "integrations.jumpserver.create",
-        "integrations.jumpserver.update",
-        "integrations.jumpserver.patch",
-        "integrations.jumpserver.delete",
-    ),
-    "integrations.jumpserver:sync": (
-        "integrations.jumpserver.test",
-        "integrations.jumpserver.preview",
-        "integrations.jumpserver.confirm",
         "cmdb.host.list",
         "cmdb.host.detail",
         "cmdb.host_group.list",
@@ -169,18 +136,9 @@ ADDITIONAL_MENUS = [
         ],
     ),
     menu_leaf(
-        "integrations",
-        "JumpServer 集成",
-        4,
-        [
-            ("integrations.jumpserver:manage", "配置连接"),
-            ("integrations.jumpserver:sync", "测试与同步"),
-        ],
-    ),
-    menu_leaf(
         "security",
         "漏洞订阅",
-        5,
+        4,
         [
             ("security.subscription:manage", "配置订阅"),
             ("security.subscription:collect", "执行采集"),

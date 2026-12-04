@@ -26,7 +26,7 @@ cryptography = "^48.0.0"
 celery = "^5.3.6"
 django-celery-beat = "^2.9.0"
 ansible-runner = "^2.4.0"
-# ansible-runner does not install Ansible itself; JumpServer execution code
+# ansible-runner does not install Ansible itself; the vendored execution code
 # imports ansible.* directly, so keep the core package explicit.
 ansible-core = ">=2.15,<2.18"
 paramiko = ">=3.4"

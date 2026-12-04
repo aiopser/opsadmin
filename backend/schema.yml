@@ -6760,10 +6760,307 @@ paths:
       responses:
         '204':
           description: No response body
-  /api/v1/integrations/jumpserver/connections:
+  /api/v1/game-ops/bootstrap:
     get:
-      operationId: integrations_jumpserver_connections_list
+      operationId: game_ops_bootstrap_retrieve
+      summary: 获取游戏运维初始化数据
+      tags:
+      - 游戏运维
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/game-ops/config-templates:
+    get:
+      operationId: game_ops_config_templates_list
       parameters:
+      - in: query
+        name: file_type
+        schema:
+          type: string
+          title: 文件类型
+          enum:
+          - json
+          - plaintext
+          - properties
+          - shell
+          - yaml
+        description: |-
+          * `yaml` - YAML
+          * `json` - JSON
+          * `properties` - Properties
+          * `shell` - Shell
+          * `plaintext` - Plain text
+      - name: ordering
+        required: false
+        in: query
+        description: 用于排序结果的字段。
+        schema:
+          type: string
+      - name: pageNum
+        required: false
+        in: query
+        description: 分页结果集中的页码。
+        schema:
+          type: integer
+      - name: pageSize
+        required: false
+        in: query
+        description: 每页返回的结果数量。
+        schema:
+          type: integer
+      - in: query
+        name: project__code
+        schema:
+          type: string
+      - name: search
+        required: false
+        in: query
+        description: 搜索关键词。
+        schema:
+          type: string
+      tags:
+      - game-ops
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedGameConfigTemplateList'
+          description: ''
+    post:
+      operationId: game_ops_config_templates_create
+      tags:
+      - game-ops
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GameConfigTemplateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GameConfigTemplateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GameConfigTemplateRequest'
+        required: true
+      security:
+      - BearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameConfigTemplate'
+          description: ''
+  /api/v1/game-ops/config-templates/{id}:
+    get:
+      operationId: game_ops_config_templates_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: 标识此 game config template 的 唯一整数值。
+        required: true
+      tags:
+      - game-ops
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameConfigTemplate'
+          description: ''
+    put:
+      operationId: game_ops_config_templates_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: 标识此 game config template 的 唯一整数值。
+        required: true
+      tags:
+      - game-ops
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GameConfigTemplateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GameConfigTemplateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GameConfigTemplateRequest'
+        required: true
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameConfigTemplate'
+          description: ''
+    patch:
+      operationId: game_ops_config_templates_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: 标识此 game config template 的 唯一整数值。
+        required: true
+      tags:
+      - game-ops
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedGameConfigTemplateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedGameConfigTemplateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedGameConfigTemplateRequest'
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameConfigTemplate'
+          description: ''
+    delete:
+      operationId: game_ops_config_templates_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: 标识此 game config template 的 唯一整数值。
+        required: true
+      tags:
+      - game-ops
+      security:
+      - BearerAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/game-ops/config-templates/{id}/port-reserve:
+    post:
+      operationId: game_ops_config_templates_port_reserve_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: 标识此 game config template 的 唯一整数值。
+        required: true
+      tags:
+      - game-ops
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GameConfigTemplateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GameConfigTemplateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GameConfigTemplateRequest'
+        required: true
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameConfigTemplate'
+          description: ''
+  /api/v1/game-ops/config-templates/{id}/render:
+    post:
+      operationId: game_ops_config_templates_render_create
+      summary: 按区服渲染配置模板
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: 标识此 game config template 的 唯一整数值。
+        required: true
+      tags:
+      - 游戏运维
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GameConfigTemplateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GameConfigTemplateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GameConfigTemplateRequest'
+        required: true
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameConfigTemplate'
+          description: ''
+  /api/v1/game-ops/overview:
+    get:
+      operationId: game_ops_overview_retrieve
+      summary: 获取游戏运维概览统计
+      tags:
+      - 游戏运维
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/game-ops/projects:
+    get:
+      operationId: game_ops_projects_list
+      parameters:
+      - in: query
+        name: environment
+        schema:
+          type: string
+          title: 环境
+          enum:
+          - prod
+          - staging
+          - test
+        description: |-
+          * `prod` - Production
+          * `staging` - Staging
+          * `test` - Test
       - name: ordering
         required: false
         in: query
@@ -6789,7 +7086,7 @@ paths:
         schema:
           type: string
       tags:
-      - integrations
+      - game-ops
       security:
       - BearerAuth: []
       responses:
@@ -6797,23 +7094,23 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PaginatedJumpServerConnectionList'
+                $ref: '#/components/schemas/PaginatedGameProjectList'
           description: ''
     post:
-      operationId: integrations_jumpserver_connections_create
+      operationId: game_ops_projects_create
       tags:
-      - integrations
+      - game-ops
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/JumpServerConnectionRequest'
+              $ref: '#/components/schemas/GameProjectRequest'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/JumpServerConnectionRequest'
+              $ref: '#/components/schemas/GameProjectRequest'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/JumpServerConnectionRequest'
+              $ref: '#/components/schemas/GameProjectRequest'
         required: true
       security:
       - BearerAuth: []
@@ -6822,20 +7119,20 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/JumpServerConnection'
+                $ref: '#/components/schemas/GameProject'
           description: ''
-  /api/v1/integrations/jumpserver/connections/{id}:
+  /api/v1/game-ops/projects/{code}:
     get:
-      operationId: integrations_jumpserver_connections_retrieve
+      operationId: game_ops_projects_retrieve
       parameters:
       - in: path
-        name: id
+        name: code
         schema:
-          type: integer
-        description: 标识此 jump server connection 的 唯一整数值。
+          type: string
+          title: 项目编码
         required: true
       tags:
-      - integrations
+      - game-ops
       security:
       - BearerAuth: []
       responses:
@@ -6843,30 +7140,30 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/JumpServerConnection'
+                $ref: '#/components/schemas/GameProject'
           description: ''
     put:
-      operationId: integrations_jumpserver_connections_update
+      operationId: game_ops_projects_update
       parameters:
       - in: path
-        name: id
+        name: code
         schema:
-          type: integer
-        description: 标识此 jump server connection 的 唯一整数值。
+          type: string
+          title: 项目编码
         required: true
       tags:
-      - integrations
+      - game-ops
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/JumpServerConnectionRequest'
+              $ref: '#/components/schemas/GameProjectRequest'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/JumpServerConnectionRequest'
+              $ref: '#/components/schemas/GameProjectRequest'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/JumpServerConnectionRequest'
+              $ref: '#/components/schemas/GameProjectRequest'
         required: true
       security:
       - BearerAuth: []
@@ -6875,30 +7172,30 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/JumpServerConnection'
+                $ref: '#/components/schemas/GameProject'
           description: ''
     patch:
-      operationId: integrations_jumpserver_connections_partial_update
+      operationId: game_ops_projects_partial_update
       parameters:
       - in: path
-        name: id
+        name: code
         schema:
-          type: integer
-        description: 标识此 jump server connection 的 唯一整数值。
+          type: string
+          title: 项目编码
         required: true
       tags:
-      - integrations
+      - game-ops
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PatchedJumpServerConnectionRequest'
+              $ref: '#/components/schemas/PatchedGameProjectRequest'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/PatchedJumpServerConnectionRequest'
+              $ref: '#/components/schemas/PatchedGameProjectRequest'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/PatchedJumpServerConnectionRequest'
+              $ref: '#/components/schemas/PatchedGameProjectRequest'
       security:
       - BearerAuth: []
       responses:
@@ -6906,47 +7203,48 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/JumpServerConnection'
+                $ref: '#/components/schemas/GameProject'
           description: ''
     delete:
-      operationId: integrations_jumpserver_connections_destroy
+      operationId: game_ops_projects_destroy
       parameters:
       - in: path
-        name: id
+        name: code
         schema:
-          type: integer
-        description: 标识此 jump server connection 的 唯一整数值。
+          type: string
+          title: 项目编码
         required: true
       tags:
-      - integrations
+      - game-ops
       security:
       - BearerAuth: []
       responses:
         '204':
           description: No response body
-  /api/v1/integrations/jumpserver/connections/{id}/confirm:
+  /api/v1/game-ops/projects/{code}/test-connection:
     post:
-      operationId: integrations_jumpserver_connections_confirm_create
+      operationId: game_ops_projects_test_connection_create
+      summary: 测试游戏后台连接
       parameters:
       - in: path
-        name: id
+        name: code
         schema:
-          type: integer
-        description: 标识此 jump server connection 的 唯一整数值。
+          type: string
+          title: 项目编码
         required: true
       tags:
-      - integrations
+      - 游戏运维
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/JumpServerConnectionRequest'
+              $ref: '#/components/schemas/GameProjectRequest'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/JumpServerConnectionRequest'
+              $ref: '#/components/schemas/GameProjectRequest'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/JumpServerConnectionRequest'
+              $ref: '#/components/schemas/GameProjectRequest'
         required: true
       security:
       - BearerAuth: []
@@ -6955,53 +7253,46 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/JumpServerConnection'
+                $ref: '#/components/schemas/GameProject'
           description: ''
-  /api/v1/integrations/jumpserver/connections/{id}/preview:
-    post:
-      operationId: integrations_jumpserver_connections_preview_create
-      parameters:
-      - in: path
-        name: id
-        schema:
-          type: integer
-        description: 标识此 jump server connection 的 唯一整数值。
-        required: true
-      tags:
-      - integrations
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/JumpServerConnectionRequest'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/JumpServerConnectionRequest'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/JumpServerConnectionRequest'
-        required: true
-      security:
-      - BearerAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/JumpServerConnection'
-          description: ''
-  /api/v1/integrations/jumpserver/connections/{id}/records:
+  /api/v1/game-ops/zone-bindings:
     get:
-      operationId: integrations_jumpserver_connections_records_retrieve
+      operationId: game_ops_zone_bindings_list
       parameters:
-      - in: path
-        name: id
+      - in: query
+        name: enabled
+        schema:
+          type: boolean
+      - in: query
+        name: is_primary
+        schema:
+          type: boolean
+      - name: ordering
+        required: false
+        in: query
+        description: 用于排序结果的字段。
+        schema:
+          type: string
+      - name: pageNum
+        required: false
+        in: query
+        description: 分页结果集中的页码。
         schema:
           type: integer
-        description: 标识此 jump server connection 的 唯一整数值。
-        required: true
+      - name: pageSize
+        required: false
+        in: query
+        description: 每页返回的结果数量。
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: 搜索关键词。
+        schema:
+          type: string
       tags:
-      - integrations
+      - game-ops
       security:
       - BearerAuth: []
       responses:
@@ -7009,31 +7300,319 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/JumpServerConnection'
+                $ref: '#/components/schemas/PaginatedGameZoneBindingList'
           description: ''
-  /api/v1/integrations/jumpserver/connections/{id}/test:
     post:
-      operationId: integrations_jumpserver_connections_test_create
-      parameters:
-      - in: path
-        name: id
-        schema:
-          type: integer
-        description: 标识此 jump server connection 的 唯一整数值。
-        required: true
+      operationId: game_ops_zone_bindings_create
       tags:
-      - integrations
+      - game-ops
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/JumpServerConnectionRequest'
+              $ref: '#/components/schemas/GameZoneBindingRequest'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/JumpServerConnectionRequest'
+              $ref: '#/components/schemas/GameZoneBindingRequest'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/JumpServerConnectionRequest'
+              $ref: '#/components/schemas/GameZoneBindingRequest'
+      security:
+      - BearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameZoneBinding'
+          description: ''
+  /api/v1/game-ops/zone-bindings/{id}:
+    get:
+      operationId: game_ops_zone_bindings_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: 标识此 game zone binding 的 唯一整数值。
+        required: true
+      tags:
+      - game-ops
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameZoneBinding'
+          description: ''
+    put:
+      operationId: game_ops_zone_bindings_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: 标识此 game zone binding 的 唯一整数值。
+        required: true
+      tags:
+      - game-ops
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GameZoneBindingRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GameZoneBindingRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GameZoneBindingRequest'
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameZoneBinding'
+          description: ''
+    patch:
+      operationId: game_ops_zone_bindings_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: 标识此 game zone binding 的 唯一整数值。
+        required: true
+      tags:
+      - game-ops
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedGameZoneBindingRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedGameZoneBindingRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedGameZoneBindingRequest'
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameZoneBinding'
+          description: ''
+    delete:
+      operationId: game_ops_zone_bindings_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: 标识此 game zone binding 的 唯一整数值。
+        required: true
+      tags:
+      - game-ops
+      security:
+      - BearerAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/game-ops/zone-bindings/port-preview:
+    post:
+      operationId: game_ops_zone_bindings_port_preview_create
+      tags:
+      - game-ops
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GameZoneBindingRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GameZoneBindingRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GameZoneBindingRequest'
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameZoneBinding'
+          description: ''
+  /api/v1/game-ops/zones:
+    get:
+      operationId: game_ops_zones_list
+      parameters:
+      - in: query
+        name: environment
+        schema:
+          type: string
+          title: 环境
+          enum:
+          - prod
+          - staging
+          - test
+        description: |-
+          * `prod` - Production
+          * `staging` - Staging
+          * `test` - Test
+      - in: query
+        name: game_status
+        schema:
+          type: string
+          title: 游戏状态
+          enum:
+          - maintaining
+          - merged
+          - pending_open
+          - running
+          - unknown
+        description: |-
+          * `running` - Running
+          * `pending_open` - Pending open
+          * `maintaining` - Maintaining
+          * `merged` - Merged
+          * `unknown` - Unknown
+      - in: query
+        name: health_status
+        schema:
+          type: string
+          title: 健康状态
+          enum:
+          - healthy
+          - unhealthy
+          - unknown
+        description: |-
+          * `unknown` - Unknown
+          * `healthy` - Healthy
+          * `unhealthy` - Unhealthy
+      - name: ordering
+        required: false
+        in: query
+        description: 用于排序结果的字段。
+        schema:
+          type: string
+      - name: pageNum
+        required: false
+        in: query
+        description: 分页结果集中的页码。
+        schema:
+          type: integer
+      - name: pageSize
+        required: false
+        in: query
+        description: 每页返回的结果数量。
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: 搜索关键词。
+        schema:
+          type: string
+      - in: query
+        name: source
+        schema:
+          type: string
+          title: 数据来源
+          enum:
+          - api
+          - unavailable
+        description: |-
+          * `api` - Game backend API
+          * `unavailable` - Unavailable
+      tags:
+      - game-ops
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedGameZoneList'
+          description: ''
+    post:
+      operationId: game_ops_zones_create
+      tags:
+      - game-ops
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GameZoneRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GameZoneRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GameZoneRequest'
+        required: true
+      security:
+      - BearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameZone'
+          description: ''
+  /api/v1/game-ops/zones/{id}:
+    get:
+      operationId: game_ops_zones_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: 标识此 game zone 的 唯一整数值。
+        required: true
+      tags:
+      - game-ops
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameZone'
+          description: ''
+  /api/v1/game-ops/zones/{id}/health:
+    post:
+      operationId: game_ops_zones_health_create
+      summary: 检查区服健康状态
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: 标识此 game zone 的 唯一整数值。
+        required: true
+      tags:
+      - 游戏运维
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GameZoneRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GameZoneRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GameZoneRequest'
         required: true
       security:
       - BearerAuth: []
@@ -7042,7 +7621,61 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/JumpServerConnection'
+                $ref: '#/components/schemas/GameZone'
+          description: ''
+  /api/v1/game-ops/zones/preview:
+    post:
+      operationId: game_ops_zones_preview_create
+      summary: 预览游戏后台区服数据
+      tags:
+      - 游戏运维
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GameZoneRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GameZoneRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GameZoneRequest'
+        required: true
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameZone'
+          description: ''
+  /api/v1/game-ops/zones/sync:
+    post:
+      operationId: game_ops_zones_sync_create
+      summary: 同步项目区服快照
+      tags:
+      - 游戏运维
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GameZoneRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GameZoneRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GameZoneRequest'
+        required: true
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameZone'
           description: ''
   /api/v1/jobs/command-intercepts:
     get:
@@ -13880,7 +14513,7 @@ components:
         output_extractors: {}
         timeout_seconds:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         verify_ssl:
@@ -13957,7 +14590,7 @@ components:
         output_extractors: {}
         timeout_seconds:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         verify_ssl:
@@ -14039,24 +14672,20 @@ components:
           maxLength: 128
         cpu_cores:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         memory_mb:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         system_disk_gb:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         data_disk_gb:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         disk_summary: {}
         environment:
           type: string
@@ -14079,9 +14708,8 @@ components:
           $ref: '#/components/schemas/ConnectionTypeEnum'
         connection_port:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         credential_ref:
           type: integer
           nullable: true
@@ -14158,24 +14786,20 @@ components:
           maxLength: 128
         cpu_cores:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         memory_mb:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         system_disk_gb:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         data_disk_gb:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         disk_summary: {}
         environment:
           type: string
@@ -14198,9 +14822,8 @@ components:
           $ref: '#/components/schemas/ConnectionTypeEnum'
         connection_port:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         credential_ref:
           type: integer
           nullable: true
@@ -14280,7 +14903,7 @@ components:
           title: 更新时间
         sync_interval_minutes:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         last_sync_attempt_at:
@@ -14359,7 +14982,7 @@ components:
           writeOnly: true
         sync_interval_minutes:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         sync_failure_alert: {}
@@ -14417,22 +15040,22 @@ components:
           nullable: true
         total_count:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         created_count:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         updated_count:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         skipped_count:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         error_message:
@@ -14873,12 +15496,12 @@ components:
           maxLength: 16
         count:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         notifications:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         error:
@@ -15145,9 +15768,8 @@ components:
           title: 更新时间
         version:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         status:
           $ref: '#/components/schemas/AutomationVersionStatusEnum'
         command_type:
@@ -15161,9 +15783,8 @@ components:
         default_vars: {}
         timeout_seconds:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         become_enabled:
           type: boolean
         check_mode_supported:
@@ -15201,9 +15822,8 @@ components:
             $ref: '#/components/schemas/ModuleParameterDocRequest'
         version:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         status:
           $ref: '#/components/schemas/AutomationVersionStatusEnum'
         command_type:
@@ -15217,9 +15837,8 @@ components:
         default_vars: {}
         timeout_seconds:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         become_enabled:
           type: boolean
         check_mode_supported:
@@ -15271,6 +15890,35 @@ components:
         * `log` - Log
         * `file` - File
         * `notification` - Notification
+    ConfigTemplateFile:
+      type: object
+      properties:
+        filePath:
+          type: string
+          maxLength: 255
+        fileType:
+          $ref: '#/components/schemas/GameOpsConfigFileTypeEnum'
+        content:
+          type: string
+      required:
+      - content
+      - filePath
+      - fileType
+    ConfigTemplateFileRequest:
+      type: object
+      properties:
+        filePath:
+          type: string
+          minLength: 1
+          maxLength: 255
+        fileType:
+          $ref: '#/components/schemas/GameOpsConfigFileTypeEnum'
+        content:
+          type: string
+      required:
+      - content
+      - filePath
+      - fileType
     ConnectionTypeEnum:
       enum:
       - ssh
@@ -15554,6 +16202,26 @@ components:
         reload_command:
           type: string
           maxLength: 512
+        kv_connection:
+          type: integer
+          nullable: true
+        kv_connection_name:
+          type: string
+          readOnly: true
+          default: ''
+        kv_connection_active:
+          type: boolean
+          readOnly: true
+          default: false
+        kv_key:
+          type: string
+          maxLength: 512
+        rendered_path:
+          type: string
+          maxLength: 512
+        reload_target:
+          type: string
+          maxLength: 255
         last_deploy_status:
           type: string
           readOnly: true
@@ -15588,6 +16256,8 @@ components:
       - host_ip
       - host_name
       - id
+      - kv_connection_active
+      - kv_connection_name
       - last_deploy_at
       - last_deploy_message
       - last_deploy_run
@@ -15614,6 +16284,18 @@ components:
         reload_command:
           type: string
           maxLength: 512
+        kv_connection:
+          type: integer
+          nullable: true
+        kv_key:
+          type: string
+          maxLength: 512
+        rendered_path:
+          type: string
+          maxLength: 512
+        reload_target:
+          type: string
+          maxLength: 255
       required:
       - host
       - name
@@ -15675,9 +16357,8 @@ components:
           maxLength: 64
         default_port:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
           nullable: true
         secret_ref:
           type: string
@@ -15716,9 +16397,8 @@ components:
           maxLength: 64
         default_port:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
           nullable: true
         secret_ref:
           type: string
@@ -15919,14 +16599,12 @@ components:
           maxLength: 64
         sort:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         status:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         parent:
           type: integer
           nullable: true
@@ -15950,14 +16628,12 @@ components:
           maxLength: 64
         sort:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         status:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         parent:
           type: integer
           nullable: true
@@ -15988,14 +16664,12 @@ components:
           maxLength: 128
         status:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         sort:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         tag_type:
           $ref: '#/components/schemas/TagTypeEnum'
         dict_type:
@@ -16021,14 +16695,12 @@ components:
           maxLength: 128
         status:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         sort:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         tag_type:
           $ref: '#/components/schemas/TagTypeEnum'
         dict_type:
@@ -16064,9 +16736,8 @@ components:
           maxLength: 64
         status:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         remark:
           type: string
       required:
@@ -16090,9 +16761,8 @@ components:
           maxLength: 64
         status:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         remark:
           type: string
       required:
@@ -16702,6 +17372,447 @@ components:
       required:
       - name
       - url
+    GameConfigTemplate:
+      type: object
+      properties:
+        id:
+          type: string
+          readOnly: true
+        projectCode:
+          type: string
+          maxLength: 64
+        name:
+          type: string
+          title: 模板名称
+          maxLength: 128
+        code:
+          type: string
+          title: 模板编码
+          maxLength: 64
+        filePath:
+          type: string
+          maxLength: 255
+        fileType:
+          type: string
+        description:
+          type: string
+          title: 描述
+        content:
+          type: string
+          title: 模板内容
+        variables:
+          title: 变量定义
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConfigTemplateFile'
+        portPolicy:
+          allOf:
+          - $ref: '#/components/schemas/TemplatePortPolicy'
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+          readOnly: true
+        updatedBy:
+          type: string
+          readOnly: true
+      required:
+      - code
+      - id
+      - name
+      - updatedAt
+      - updatedBy
+    GameConfigTemplateRequest:
+      type: object
+      properties:
+        projectCode:
+          type: string
+          maxLength: 64
+        name:
+          type: string
+          minLength: 1
+          title: 模板名称
+          maxLength: 128
+        code:
+          type: string
+          minLength: 1
+          title: 模板编码
+          maxLength: 64
+        filePath:
+          type: string
+          maxLength: 255
+        fileType:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          title: 描述
+        content:
+          type: string
+          title: 模板内容
+        variables:
+          title: 变量定义
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConfigTemplateFileRequest'
+        portPolicy:
+          allOf:
+          - $ref: '#/components/schemas/TemplatePortPolicyRequest'
+          nullable: true
+      required:
+      - code
+      - name
+    GameOpsConfigFileTypeEnum:
+      enum:
+      - yaml
+      - json
+      - properties
+      - shell
+      - plaintext
+      type: string
+      description: |-
+        * `yaml` - YAML
+        * `json` - JSON
+        * `properties` - Properties
+        * `shell` - Shell
+        * `plaintext` - Plain text
+    GameOpsEnvironmentEnum:
+      enum:
+      - prod
+      - staging
+      - test
+      type: string
+      description: |-
+        * `prod` - Production
+        * `staging` - Staging
+        * `test` - Test
+    GamePortPolicy:
+      type: object
+      properties:
+        blockSize:
+          type: integer
+          maximum: 65535
+          minimum: 1
+        offsets:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+        start:
+          type: integer
+          maximum: 65535
+          minimum: 1
+        end:
+          type: integer
+          maximum: 65535
+          minimum: 1
+      required:
+      - blockSize
+      - end
+      - offsets
+      - start
+    GamePortPolicyRequest:
+      type: object
+      properties:
+        blockSize:
+          type: integer
+          maximum: 65535
+          minimum: 1
+        offsets:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+        start:
+          type: integer
+          maximum: 65535
+          minimum: 1
+        end:
+          type: integer
+          maximum: 65535
+          minimum: 1
+      required:
+      - blockSize
+      - end
+      - offsets
+      - start
+    GameProject:
+      type: object
+      properties:
+        code:
+          type: string
+          title: 项目编码
+          maxLength: 64
+        name:
+          type: string
+          title: 项目名称
+          maxLength: 128
+        owner:
+          type: string
+          title: 负责人
+          maxLength: 64
+        environment:
+          allOf:
+          - $ref: '#/components/schemas/GameOpsEnvironmentEnum'
+          title: 环境
+        backend: {}
+        capabilities: {}
+        portPolicy:
+          allOf:
+          - $ref: '#/components/schemas/GamePortPolicy'
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - backend
+      - capabilities
+      - code
+      - name
+      - updatedAt
+    GameProjectRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          title: 项目编码
+          maxLength: 64
+        name:
+          type: string
+          minLength: 1
+          title: 项目名称
+          maxLength: 128
+        owner:
+          type: string
+          title: 负责人
+          maxLength: 64
+        environment:
+          allOf:
+          - $ref: '#/components/schemas/GameOpsEnvironmentEnum'
+          title: 环境
+        backend: {}
+        capabilities: {}
+        portPolicy:
+          allOf:
+          - $ref: '#/components/schemas/GamePortPolicyRequest'
+          nullable: true
+      required:
+      - backend
+      - capabilities
+      - code
+      - name
+    GameZone:
+      type: object
+      properties:
+        id:
+          type: string
+          readOnly: true
+        name:
+          type: string
+          title: 区服名称
+          maxLength: 128
+        projectCode:
+          type: string
+          readOnly: true
+        host:
+          type: string
+          title: 主机
+          maxLength: 255
+        deployPath:
+          type: string
+          readOnly: true
+        port:
+          type: integer
+          maximum: 4294967295
+          minimum: 0
+          format: int64
+          nullable: true
+          title: 端口
+        environment:
+          allOf:
+          - $ref: '#/components/schemas/GameOpsEnvironmentEnum'
+          title: 环境
+        gameStatus:
+          type: string
+          readOnly: true
+        source:
+          allOf:
+          - $ref: '#/components/schemas/SourceEnum'
+          title: 数据来源
+        syncedAt:
+          type: string
+          format: date-time
+          readOnly: true
+        healthStatus:
+          type: string
+          readOnly: true
+        onlinePlayers:
+          type: integer
+          readOnly: true
+        gameVersion:
+          type: string
+          readOnly: true
+        bindingStatus:
+          type: string
+          readOnly: true
+        bindingCount:
+          type: integer
+          readOnly: true
+        primaryHost:
+          type: string
+          readOnly: true
+        primaryHostIp:
+          type: string
+          readOnly: true
+        primaryHostId:
+          type: string
+          readOnly: true
+      required:
+      - bindingCount
+      - bindingStatus
+      - deployPath
+      - gameStatus
+      - gameVersion
+      - healthStatus
+      - id
+      - name
+      - onlinePlayers
+      - primaryHost
+      - primaryHostId
+      - primaryHostIp
+      - projectCode
+      - syncedAt
+    GameZoneBinding:
+      type: object
+      properties:
+        id:
+          type: string
+          readOnly: true
+        projectCode:
+          type: string
+          maxLength: 64
+        zoneId:
+          type: string
+          maxLength: 64
+        zoneName:
+          type: string
+          readOnly: true
+        hostId:
+          type: integer
+        hostName:
+          type: string
+          readOnly: true
+        hostIp:
+          type: string
+          readOnly: true
+        allocatedPorts:
+          type: object
+          additionalProperties:
+            type: integer
+          readOnly: true
+        port:
+          type: integer
+          maximum: 4294967295
+          minimum: 0
+          format: int64
+          nullable: true
+          title: 端口
+        deployPath:
+          type: string
+          default: ''
+        isPrimary:
+          type: boolean
+          default: true
+        enabled:
+          type: boolean
+          title: 是否启用
+        credentialRef:
+          type: string
+          default: ''
+        remark:
+          type: string
+          title: 备注
+        updatedAt:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - allocatedPorts
+      - hostIp
+      - hostName
+      - id
+      - updatedAt
+      - zoneName
+    GameZoneBindingRequest:
+      type: object
+      properties:
+        projectCode:
+          type: string
+          maxLength: 64
+        zoneId:
+          type: string
+          maxLength: 64
+        hostId:
+          type: integer
+        portConfirmation:
+          type: string
+          writeOnly: true
+          maxLength: 64
+        port:
+          type: integer
+          maximum: 4294967295
+          minimum: 0
+          format: int64
+          nullable: true
+          title: 端口
+        deployPath:
+          type: string
+          default: ''
+        isPrimary:
+          type: boolean
+          default: true
+        enabled:
+          type: boolean
+          title: 是否启用
+        credentialRef:
+          type: string
+          default: ''
+        remark:
+          type: string
+          title: 备注
+    GameZoneRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          title: 区服名称
+          maxLength: 128
+        host:
+          type: string
+          title: 主机
+          maxLength: 255
+        port:
+          type: integer
+          maximum: 4294967295
+          minimum: 0
+          format: int64
+          nullable: true
+          title: 端口
+        environment:
+          allOf:
+          - $ref: '#/components/schemas/GameOpsEnvironmentEnum'
+          title: 环境
+        source:
+          allOf:
+          - $ref: '#/components/schemas/SourceEnum'
+          title: 数据来源
+      required:
+      - name
     Gateway:
       type: object
       properties:
@@ -17234,7 +18345,7 @@ components:
           title: 更新时间
         build_number:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
           nullable: true
@@ -17284,7 +18395,7 @@ components:
       properties:
         build_number:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
           nullable: true
@@ -17530,134 +18641,6 @@ components:
         * `own` - 本人作业
         * `department` - 同部门作业
         * `all` - 全部作业
-    JumpServerConnection:
-      type: object
-      properties:
-        id:
-          type: integer
-          readOnly: true
-        has_secret:
-          type: boolean
-          readOnly: true
-        created_at:
-          type: string
-          format: date-time
-          readOnly: true
-          title: 创建时间
-        updated_at:
-          type: string
-          format: date-time
-          readOnly: true
-          title: 更新时间
-        name:
-          type: string
-          maxLength: 128
-        endpoint:
-          type: string
-          format: uri
-          maxLength: 200
-        key_id:
-          type: string
-          maxLength: 128
-        org_id:
-          type: string
-          maxLength: 64
-        node_id:
-          type: string
-          maxLength: 64
-        linux_platform:
-          type: integer
-          maximum: 9223372036854775807
-          minimum: 0
-          format: int64
-        windows_platform:
-          type: integer
-          maximum: 9223372036854775807
-          minimum: 0
-          format: int64
-        is_active:
-          type: boolean
-        verify_tls:
-          type: boolean
-        sync_interval_minutes:
-          type: integer
-          maximum: 9223372036854775807
-          minimum: 0
-          format: int64
-        selected_host_ids:
-          readOnly: true
-        last_sync_at:
-          type: string
-          format: date-time
-          readOnly: true
-          nullable: true
-        sync_actor:
-          type: integer
-          readOnly: true
-          nullable: true
-      required:
-      - created_at
-      - endpoint
-      - has_secret
-      - id
-      - key_id
-      - last_sync_at
-      - name
-      - node_id
-      - selected_host_ids
-      - sync_actor
-      - updated_at
-    JumpServerConnectionRequest:
-      type: object
-      properties:
-        secret:
-          type: string
-          writeOnly: true
-          maxLength: 4096
-        name:
-          type: string
-          minLength: 1
-          maxLength: 128
-        endpoint:
-          type: string
-          format: uri
-          minLength: 1
-          maxLength: 200
-        key_id:
-          type: string
-          minLength: 1
-          maxLength: 128
-        org_id:
-          type: string
-          maxLength: 64
-        node_id:
-          type: string
-          minLength: 1
-          maxLength: 64
-        linux_platform:
-          type: integer
-          maximum: 9223372036854775807
-          minimum: 0
-          format: int64
-        windows_platform:
-          type: integer
-          maximum: 9223372036854775807
-          minimum: 0
-          format: int64
-        is_active:
-          type: boolean
-        verify_tls:
-          type: boolean
-        sync_interval_minutes:
-          type: integer
-          maximum: 9223372036854775807
-          minimum: 0
-          format: int64
-      required:
-      - endpoint
-      - key_id
-      - name
-      - node_id
     KvValueResponse:
       type: object
       properties:
@@ -17690,6 +18673,9 @@ components:
         value:
           type: string
           maxLength: 1048576
+        modify_index:
+          type: integer
+          minimum: 1
       required:
       - key
       - value
@@ -17757,9 +18743,8 @@ components:
           title: 更新时间
         order:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         menu_type:
           $ref: '#/components/schemas/MenuTypeEnum'
         path:
@@ -17805,9 +18790,8 @@ components:
           type: boolean
         fixed_index_in_tab:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
           nullable: true
         query:
           nullable: true
@@ -17865,9 +18849,8 @@ components:
       properties:
         order:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         menu_type:
           $ref: '#/components/schemas/MenuTypeEnum'
         path:
@@ -17914,9 +18897,8 @@ components:
           type: boolean
         fixed_index_in_tab:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
           nullable: true
         query:
           nullable: true
@@ -18117,6 +19099,10 @@ components:
         connection_name:
           type: string
           readOnly: true
+        enrollment_policy_name:
+          type: string
+          readOnly: true
+          default: ''
         sync_state:
           type: string
           readOnly: true
@@ -18140,7 +19126,7 @@ components:
           maxLength: 255
         port:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         service_id:
@@ -18204,6 +19190,7 @@ components:
       - connection_name
       - created_at
       - enrollment_policy
+      - enrollment_policy_name
       - id
       - last_auto_sync_at
       - name
@@ -18246,7 +19233,7 @@ components:
           maxLength: 255
         port:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         tags: {}
@@ -18868,9 +19855,8 @@ components:
           $ref: '#/components/schemas/NotificationRecordStatusEnum'
         response_status:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
           nullable: true
         response_body:
           type: string
@@ -18886,7 +19872,7 @@ components:
           maxLength: 128
         attempt_count:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         claimed_at:
@@ -19452,6 +20438,70 @@ components:
         size:
           type: integer
           example: 10
+    PaginatedGameConfigTemplateList:
+      type: object
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/GameConfigTemplate'
+        total:
+          type: integer
+          example: 123
+        page:
+          type: integer
+          example: 1
+        size:
+          type: integer
+          example: 10
+    PaginatedGameProjectList:
+      type: object
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/GameProject'
+        total:
+          type: integer
+          example: 123
+        page:
+          type: integer
+          example: 1
+        size:
+          type: integer
+          example: 10
+    PaginatedGameZoneBindingList:
+      type: object
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/GameZoneBinding'
+        total:
+          type: integer
+          example: 123
+        page:
+          type: integer
+          example: 1
+        size:
+          type: integer
+          example: 10
+    PaginatedGameZoneList:
+      type: object
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/GameZone'
+        total:
+          type: integer
+          example: 123
+        page:
+          type: integer
+          example: 1
+        size:
+          type: integer
+          example: 10
     PaginatedGatewayList:
       type: object
       properties:
@@ -19571,22 +20621,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/JenkinsServer'
-        total:
-          type: integer
-          example: 123
-        page:
-          type: integer
-          example: 1
-        size:
-          type: integer
-          example: 10
-    PaginatedJumpServerConnectionList:
-      type: object
-      properties:
-        list:
-          type: array
-          items:
-            $ref: '#/components/schemas/JumpServerConnection'
         total:
           type: integer
           example: 123
@@ -20058,7 +21092,7 @@ components:
         output_extractors: {}
         timeout_seconds:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         verify_ssl:
@@ -20099,24 +21133,20 @@ components:
           maxLength: 128
         cpu_cores:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         memory_mb:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         system_disk_gb:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         data_disk_gb:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         disk_summary: {}
         environment:
           type: string
@@ -20139,9 +21169,8 @@ components:
           $ref: '#/components/schemas/ConnectionTypeEnum'
         connection_port:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         credential_ref:
           type: integer
           nullable: true
@@ -20190,7 +21219,7 @@ components:
           writeOnly: true
         sync_interval_minutes:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         sync_failure_alert: {}
@@ -20231,9 +21260,8 @@ components:
             $ref: '#/components/schemas/ModuleParameterDocRequest'
         version:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         status:
           $ref: '#/components/schemas/AutomationVersionStatusEnum'
         command_type:
@@ -20247,9 +21275,8 @@ components:
         default_vars: {}
         timeout_seconds:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         become_enabled:
           type: boolean
         check_mode_supported:
@@ -20312,6 +21339,18 @@ components:
         reload_command:
           type: string
           maxLength: 512
+        kv_connection:
+          type: integer
+          nullable: true
+        kv_key:
+          type: string
+          maxLength: 512
+        rendered_path:
+          type: string
+          maxLength: 512
+        reload_target:
+          type: string
+          maxLength: 255
     PatchedCredentialRefRequest:
       type: object
       properties:
@@ -20336,9 +21375,8 @@ components:
           maxLength: 64
         default_port:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
           nullable: true
         secret_ref:
           type: string
@@ -20373,14 +21411,12 @@ components:
           maxLength: 64
         sort:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         status:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         parent:
           type: integer
           nullable: true
@@ -20398,14 +21434,12 @@ components:
           maxLength: 128
         status:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         sort:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         tag_type:
           $ref: '#/components/schemas/TagTypeEnum'
         dict_type:
@@ -20426,9 +21460,8 @@ components:
           maxLength: 64
         status:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         remark:
           type: string
     PatchedEnrollmentPolicyRequest:
@@ -20464,6 +21497,108 @@ components:
         group:
           type: integer
           nullable: true
+    PatchedGameConfigTemplateRequest:
+      type: object
+      properties:
+        projectCode:
+          type: string
+          maxLength: 64
+        name:
+          type: string
+          minLength: 1
+          title: 模板名称
+          maxLength: 128
+        code:
+          type: string
+          minLength: 1
+          title: 模板编码
+          maxLength: 64
+        filePath:
+          type: string
+          maxLength: 255
+        fileType:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          title: 描述
+        content:
+          type: string
+          title: 模板内容
+        variables:
+          title: 变量定义
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConfigTemplateFileRequest'
+        portPolicy:
+          allOf:
+          - $ref: '#/components/schemas/TemplatePortPolicyRequest'
+          nullable: true
+    PatchedGameProjectRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          title: 项目编码
+          maxLength: 64
+        name:
+          type: string
+          minLength: 1
+          title: 项目名称
+          maxLength: 128
+        owner:
+          type: string
+          title: 负责人
+          maxLength: 64
+        environment:
+          allOf:
+          - $ref: '#/components/schemas/GameOpsEnvironmentEnum'
+          title: 环境
+        backend: {}
+        capabilities: {}
+        portPolicy:
+          allOf:
+          - $ref: '#/components/schemas/GamePortPolicyRequest'
+          nullable: true
+    PatchedGameZoneBindingRequest:
+      type: object
+      properties:
+        projectCode:
+          type: string
+          maxLength: 64
+        zoneId:
+          type: string
+          maxLength: 64
+        hostId:
+          type: integer
+        portConfirmation:
+          type: string
+          writeOnly: true
+          maxLength: 64
+        port:
+          type: integer
+          maximum: 4294967295
+          minimum: 0
+          format: int64
+          nullable: true
+          title: 端口
+        deployPath:
+          type: string
+          default: ''
+        isPrimary:
+          type: boolean
+          default: true
+        enabled:
+          type: boolean
+          title: 是否启用
+        credentialRef:
+          type: string
+          default: ''
+        remark:
+          type: string
+          title: 备注
     PatchedGatewayRequest:
       type: object
       properties:
@@ -20585,60 +21720,13 @@ components:
         updated_by:
           type: integer
           nullable: true
-    PatchedJumpServerConnectionRequest:
-      type: object
-      properties:
-        secret:
-          type: string
-          writeOnly: true
-          maxLength: 4096
-        name:
-          type: string
-          minLength: 1
-          maxLength: 128
-        endpoint:
-          type: string
-          format: uri
-          minLength: 1
-          maxLength: 200
-        key_id:
-          type: string
-          minLength: 1
-          maxLength: 128
-        org_id:
-          type: string
-          maxLength: 64
-        node_id:
-          type: string
-          minLength: 1
-          maxLength: 64
-        linux_platform:
-          type: integer
-          maximum: 9223372036854775807
-          minimum: 0
-          format: int64
-        windows_platform:
-          type: integer
-          maximum: 9223372036854775807
-          minimum: 0
-          format: int64
-        is_active:
-          type: boolean
-        verify_tls:
-          type: boolean
-        sync_interval_minutes:
-          type: integer
-          maximum: 9223372036854775807
-          minimum: 0
-          format: int64
     PatchedMenuRequest:
       type: object
       properties:
         order:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         menu_type:
           $ref: '#/components/schemas/MenuTypeEnum'
         path:
@@ -20685,9 +21773,8 @@ components:
           type: boolean
         fixed_index_in_tab:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
           nullable: true
         query:
           nullable: true
@@ -20748,7 +21835,7 @@ components:
           maxLength: 255
         port:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         tags: {}
@@ -20973,31 +22060,31 @@ components:
           - $ref: '#/components/schemas/NullEnum'
         forks:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
           nullable: true
         serial_batch:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
           nullable: true
         max_fail_percentage:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
           nullable: true
         timeout_seconds:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
           nullable: true
         queue_timeout_seconds:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         enabled:
@@ -21008,7 +22095,7 @@ components:
           $ref: '#/components/schemas/MisfirePolicyEnum'
         misfire_grace_seconds:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         pending_dispatch:
@@ -21042,7 +22129,7 @@ components:
           type: string
         blocked_count:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         enabled:
@@ -21132,9 +22219,8 @@ components:
           nullable: true
         gender:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         position:
           type: string
           nullable: true
@@ -21144,9 +22230,8 @@ components:
           nullable: true
         staff_id:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
           nullable: true
         job_status:
           type: boolean
@@ -21177,7 +22262,7 @@ components:
           type: integer
         number:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         constraints: {}
@@ -21198,9 +22283,8 @@ components:
           type: string
         sort:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         is_active:
           type: boolean
     PatchedWorkerPoolRequest:
@@ -21242,7 +22326,7 @@ components:
           type: boolean
         order_index:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         workflow_version:
@@ -21269,7 +22353,7 @@ components:
           maxLength: 32
         resource_id:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 18446744073709551615
           minimum: 0
           format: int64
           nullable: true
@@ -21281,9 +22365,8 @@ components:
           $ref: '#/components/schemas/FailurePolicyEnum'
         order_index:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         input_mapping: {}
         condition_policy:
           $ref: '#/components/schemas/ConditionPolicyEnum'
@@ -21297,9 +22380,8 @@ components:
           maxLength: 64
         timeout_seconds:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
           nullable: true
         continue_on_error:
           type: boolean
@@ -21323,6 +22405,10 @@ components:
           type: integer
           nullable: true
         inputVars: {}
+        zoneTargets:
+          allOf:
+          - $ref: '#/components/schemas/TaskTicketZoneTargetsRequest'
+          nullable: true
         hostIds:
           type: array
           items:
@@ -21402,9 +22488,8 @@ components:
           type: integer
         version:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         inputSchema: {}
         targetSelectorSchema: {}
         editorMode:
@@ -22228,31 +23313,31 @@ components:
           - $ref: '#/components/schemas/NullEnum'
         forks:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
           nullable: true
         serial_batch:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
           nullable: true
         max_fail_percentage:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
           nullable: true
         timeout_seconds:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
           nullable: true
         queue_timeout_seconds:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         enabled:
@@ -22263,7 +23348,7 @@ components:
           $ref: '#/components/schemas/MisfirePolicyEnum'
         misfire_grace_seconds:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         pending_dispatch:
@@ -22376,31 +23461,31 @@ components:
           - $ref: '#/components/schemas/NullEnum'
         forks:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
           nullable: true
         serial_batch:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
           nullable: true
         max_fail_percentage:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
           nullable: true
         timeout_seconds:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
           nullable: true
         queue_timeout_seconds:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         enabled:
@@ -22411,7 +23496,7 @@ components:
           $ref: '#/components/schemas/MisfirePolicyEnum'
         misfire_grace_seconds:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         pending_dispatch:
@@ -22459,7 +23544,7 @@ components:
           type: string
         blocked_count:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         enabled:
@@ -22484,7 +23569,7 @@ components:
           type: string
         blocked_count:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         enabled:
@@ -22556,6 +23641,14 @@ components:
         * `medium` - medium
         * `low` - low
         * `unknown` - unknown
+    SourceEnum:
+      enum:
+      - api
+      - unavailable
+      type: string
+      description: |-
+        * `api` - Game backend API
+        * `unavailable` - Unavailable
     SourceTypeEnum:
       enum:
       - manual
@@ -22812,6 +23905,51 @@ components:
         * `W` - Warning
         * `I` - Info
         * `D` - Danger
+    TaskTicketZoneTargets:
+      type: object
+      properties:
+        projectCode:
+          type: string
+          maxLength: 128
+        zoneIds:
+          type: array
+          items:
+            type: string
+            maxLength: 128
+        stepZoneIds:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+              maxLength: 128
+      required:
+      - projectCode
+      - zoneIds
+    TaskTicketZoneTargetsRequest:
+      type: object
+      properties:
+        projectCode:
+          type: string
+          minLength: 1
+          maxLength: 128
+        zoneIds:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+        stepZoneIds:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+              minLength: 1
+              maxLength: 128
+      required:
+      - projectCode
+      - zoneIds
     Template:
       type: object
       properties:
@@ -22831,6 +23969,36 @@ components:
       - id
       - name
       - provider
+    TemplatePortPolicy:
+      type: object
+      properties:
+        blockSize:
+          type: integer
+          maximum: 65535
+          minimum: 1
+        offsets:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+      required:
+      - blockSize
+      - offsets
+    TemplatePortPolicyRequest:
+      type: object
+      properties:
+        blockSize:
+          type: integer
+          maximum: 65535
+          minimum: 1
+        offsets:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+      required:
+      - blockSize
+      - offsets
     TemplateProviderEnum:
       enum:
       - aliyun
@@ -22904,9 +24072,8 @@ components:
           nullable: true
         gender:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         position:
           type: string
           nullable: true
@@ -22916,9 +24083,8 @@ components:
           nullable: true
         staff_id:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
           nullable: true
         job_status:
           type: boolean
@@ -22989,9 +24155,8 @@ components:
           nullable: true
         gender:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         position:
           type: string
           nullable: true
@@ -23001,9 +24166,8 @@ components:
           nullable: true
         staff_id:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
           nullable: true
         job_status:
           type: boolean
@@ -23039,7 +24203,7 @@ components:
           type: integer
         number:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         status:
@@ -23065,7 +24229,7 @@ components:
           type: integer
         number:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         constraints: {}
@@ -23200,9 +24364,8 @@ components:
           type: string
         sort:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         is_active:
           type: boolean
         created_at:
@@ -23237,9 +24400,8 @@ components:
           type: string
         sort:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         is_active:
           type: boolean
       required:
@@ -23367,7 +24529,7 @@ components:
           type: boolean
         order_index:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         workflow_version:
@@ -23397,7 +24559,7 @@ components:
           type: boolean
         order_index:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 4294967295
           minimum: 0
           format: int64
         workflow_version:
@@ -23440,7 +24602,7 @@ components:
           maxLength: 32
         resource_id:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 18446744073709551615
           minimum: 0
           format: int64
           nullable: true
@@ -23452,9 +24614,8 @@ components:
           $ref: '#/components/schemas/FailurePolicyEnum'
         order_index:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         input_mapping: {}
         condition_policy:
           $ref: '#/components/schemas/ConditionPolicyEnum'
@@ -23468,9 +24629,8 @@ components:
           maxLength: 64
         timeout_seconds:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
           nullable: true
         continue_on_error:
           type: boolean
@@ -23504,7 +24664,7 @@ components:
           maxLength: 32
         resource_id:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 18446744073709551615
           minimum: 0
           format: int64
           nullable: true
@@ -23516,9 +24676,8 @@ components:
           $ref: '#/components/schemas/FailurePolicyEnum'
         order_index:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         input_mapping: {}
         condition_policy:
           $ref: '#/components/schemas/ConditionPolicyEnum'
@@ -23532,9 +24691,8 @@ components:
           maxLength: 64
         timeout_seconds:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
           nullable: true
         continue_on_error:
           type: boolean
@@ -23759,6 +24917,10 @@ components:
           readOnly: true
           nullable: true
         inputVars: {}
+        zoneTargets:
+          allOf:
+          - $ref: '#/components/schemas/TaskTicketZoneTargets'
+          nullable: true
         hostIds:
           type: array
           items:
@@ -23870,6 +25032,10 @@ components:
           type: integer
           nullable: true
         inputVars: {}
+        zoneTargets:
+          allOf:
+          - $ref: '#/components/schemas/TaskTicketZoneTargetsRequest'
+          nullable: true
         hostIds:
           type: array
           items:
@@ -24049,15 +25215,17 @@ components:
           type: integer
         version:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         status:
           allOf:
           - $ref: '#/components/schemas/AutomationVersionStatusEnum'
           readOnly: true
         inputSchema: {}
         targetSelectorSchema: {}
+        zoneTargetSteps:
+          type: string
+          readOnly: true
         editorMode:
           $ref: '#/components/schemas/EditorModeEnum'
         graphSnapshot:
@@ -24090,6 +25258,7 @@ components:
       - validationReport
       - version
       - workflow
+      - zoneTargetSteps
     WorkflowVersionRequest:
       type: object
       description: 'Full camelCase contract: input and output both use camelCase keys.'
@@ -24098,9 +25267,8 @@ components:
           type: integer
         version:
           type: integer
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 2147483647
+          minimum: -2147483648
         inputSchema: {}
         targetSelectorSchema: {}
         editorMode:

@@ -5,7 +5,16 @@ from apps.permission.models import Permission
 
 # 作业中心菜单已废弃（被作业系统/任务系统替代），其 menu.jobs.* 菜单权限不再存在，
 # 旧 API 权限码的角色迁移已历史执行完毕，故清空映射，避免重跑 seed 时因目标菜单缺失而报错。
-LEGACY_MENU_PERMISSION_REPLACEMENTS = {"menu.system.log": "menu.audit.operations"}
+LEGACY_MENU_PERMISSION_REPLACEMENTS = {
+    "menu.system.log": "menu.audit.operations",
+    # 菜单权限码统一为 menu.* 风格，旧码已绑定角色迁移到新菜单
+    "cmdb.host:read": "menu.cmdb.host",
+    "cmdb.asset_source:read": "menu.cmdb.source",
+    "cmdb.execution:read": "menu.cmdb.execution",
+    "cmdb.credential_ref:read": "menu.cmdb.credential",
+    # 字典项无独立页面，按钮已并入字典管理菜单
+    "menu.system.dict_item": "menu.system.dict",
+}
 
 
 def _rest_permissions(code_prefix, name_prefix, base_path, extra_actions=None):
@@ -1598,6 +1607,8 @@ SYSTEM_PERMISSIONS = [
                 "path": "/api/v1/wiki/pages/tree",
                 "method": "GET",
             },
+            {"code": "export", "name": "导出备份", "path": "/api/v1/wiki/pages/export", "method": "GET"},
+            {"code": "import", "name": "导入备份", "path": "/api/v1/wiki/pages/import", "method": "POST"},
         ],
     ),
     *_button_permissions(
@@ -1607,8 +1618,94 @@ SYSTEM_PERMISSIONS = [
             {"code": "create", "name": "新建"},
             {"code": "update", "name": "保存"},
             {"code": "delete", "name": "删除"},
+            {"code": "export", "name": "导出备份"},
+            {"code": "import", "name": "导入备份"},
         ],
     ),
+    *_rest_permissions(
+        "game_ops.project",
+        "游戏项目",
+        "/api/v1/game-ops/projects",
+        extra_actions=[
+            {
+                "code": "test_connection",
+                "name": "测试游戏后台连接",
+                "path": "/api/v1/game-ops/projects/:id/test-connection",
+                "method": "POST",
+            },
+        ],
+    ),
+    *_read_permissions(
+        "game_ops.zone",
+        "游戏区服",
+        "/api/v1/game-ops/zones",
+        extra_actions=[
+            {
+                "code": "preview",
+                "name": "预览区服同步数据",
+                "path": "/api/v1/game-ops/zones/preview",
+                "method": "POST",
+            },
+            {
+                "code": "sync",
+                "name": "同步区服快照",
+                "path": "/api/v1/game-ops/zones/sync",
+                "method": "POST",
+            },
+            {
+                "code": "health",
+                "name": "检查区服健康",
+                "path": "/api/v1/game-ops/zones/:id/health",
+                "method": "POST",
+            },
+        ],
+    ),
+    *_rest_permissions(
+        "game_ops.zone_binding",
+        "游戏区服主机绑定",
+        "/api/v1/game-ops/zone-bindings",
+        extra_actions=[
+            {
+                "code": "port_preview",
+                "name": "预览区服端口分配",
+                "path": "/api/v1/game-ops/zone-bindings/port-preview",
+                "method": "POST",
+            },
+        ],
+    ),
+    *_rest_permissions(
+        "game_ops.config_template",
+        "游戏配置模板",
+        "/api/v1/game-ops/config-templates",
+        extra_actions=[
+            {
+                "code": "render",
+                "name": "按区服渲染配置模板",
+                "path": "/api/v1/game-ops/config-templates/:id/render",
+                "method": "POST",
+            },
+            {
+                "code": "port_reserve",
+                "name": "确认配置模板端口预留",
+                "path": "/api/v1/game-ops/config-templates/:id/port-reserve",
+                "method": "POST",
+            },
+        ],
+    ),
+    {
+        "code": "game_ops.overview.read",
+        "name": "游戏运维概览",
+        "type": Permission.PermissionType.API,
+        "path": "/api/v1/game-ops/overview",
+        "method": "GET",
+    },
+    {
+        "code": "game_ops.bootstrap.read",
+        "name": "游戏运维初始化数据",
+        "type": Permission.PermissionType.API,
+        "path": "/api/v1/game-ops/bootstrap",
+        "method": "GET",
+    },
 ]
 
 SYSTEM_MENU_API_PERMISSIONS = {
@@ -1640,11 +1737,16 @@ SYSTEM_MENU_API_PERMISSIONS = {
         "consul.template.detail",
         "cmdb.host.list",
     ),
-    "consul.template:create": ("consul.template.create", "cmdb.host.list"),
+    "consul.template:create": (
+        "consul.template.create",
+        "cmdb.host.list",
+        "consul.connection.list",
+    ),
     "consul.template:update": (
         "consul.template.update",
         "consul.template.detail",
         "cmdb.host.list",
+        "consul.connection.list",
     ),
     "consul.template:delete": ("consul.template.delete",),
     "consul.template:read_remote": (
@@ -1709,6 +1811,25 @@ SYSTEM_MENU_API_PERMISSIONS = {
         "provisioning.version.list",
         "provisioning.credential.list",
     ),
+    "provisioning.request:create": (
+        "provisioning.request.create",
+        "provisioning.catalog.read",
+        "provisioning.template.list",
+        "provisioning.version.list",
+        "provisioning.credential.list",
+        "automation.notification_template.list",
+    ),
+    "provisioning.request:plan": ("provisioning.request.plan",),
+    "provisioning.request:confirm": ("provisioning.request.confirm",),
+    "provisioning.request:approve": ("provisioning.request.approve",),
+    "provisioning.request:reject": ("provisioning.request.reject",),
+    "provisioning.request:execute": ("provisioning.request.execute",),
+    "provisioning.request:reconcile": ("provisioning.request.reconcile",),
+    "provisioning.request:restore": (
+        "provisioning.request.restore-preview",
+        "provisioning.request.restore-confirm",
+    ),
+    "provisioning.request:resolution": ("provisioning.review",),
     "menu.automation_resources.provisioning": (
         "provisioning.template.list",
         "provisioning.version.list",
@@ -1955,11 +2076,6 @@ SYSTEM_MENU_API_PERMISSIONS = {
         "template.dict.items.list",
         "template.dict.items.options",
     ),
-    "menu.system.dict_item": (
-        "template.dict.items.list",
-        "template.dict.items.options",
-        "template.dict.items.form",
-    ),
     "menu.system.config": (
         "template.config.list",
         "template.config.detail",
@@ -2043,7 +2159,7 @@ SYSTEM_MENU_API_PERMISSIONS = {
     "sys:config:update": ("template.config.update", "template.config.form"),
     "sys:config:delete": ("template.config.delete",),
     "sys:config:refresh": ("template.config.refresh",),
-    "cmdb.host:read": (
+    "menu.cmdb.host": (
         "cmdb.host.list",
         "cmdb.host.detail",
         "cmdb.host_group.list",
@@ -2099,7 +2215,7 @@ SYSTEM_MENU_API_PERMISSIONS = {
         "cmdb.asset_sync_record.list",
         "cmdb.search.list",
     ),
-    "cmdb.asset_source:read": (
+    "menu.cmdb.source": (
         "cmdb.asset_source.list",
         "cmdb.asset_source.detail",
         "cmdb.asset_source.preview_sync",
@@ -2127,7 +2243,7 @@ SYSTEM_MENU_API_PERMISSIONS = {
         "cmdb.host.list",
     ),
     "cmdb.tag:create": ("cmdb.tag.create",),
-    "cmdb.execution:read": (
+    "menu.cmdb.execution": (
         "jobs.worker_pool.list",
         "jobs.worker_pool.detail",
     ),
@@ -2137,7 +2253,7 @@ SYSTEM_MENU_API_PERMISSIONS = {
         "jobs.worker_pool.detail",
     ),
     "jobs.worker_pool:delete": ("jobs.worker_pool.delete",),
-    "cmdb.credential_ref:read": (
+    "menu.cmdb.credential": (
         "cmdb.credential_ref.list",
         "cmdb.credential_ref.detail",
     ),
@@ -2327,6 +2443,66 @@ SYSTEM_MENU_API_PERMISSIONS = {
         "wiki.page.detail",
     ),
     "wiki.page:delete": ("wiki.page.delete",),
+    "wiki.page:export": ("wiki.page.export",),
+    "wiki.page:import": ("wiki.page.import",),
+    "menu.game_ops.overview": (
+        "game_ops.bootstrap.read",
+        "game_ops.overview.read",
+    ),
+    "menu.game_ops.zones": (
+        "game_ops.bootstrap.read",
+        "game_ops.zone.list",
+        "game_ops.zone.detail",
+        "game_ops.zone.health",
+        "game_ops.zone_binding.list",
+        "game_ops.zone_binding.detail",
+    ),
+    "menu.game_ops.merge": (
+        "game_ops.bootstrap.read",
+        "game_ops.project.list",
+        "game_ops.project.detail",
+        "game_ops.zone.list",
+        "game_ops.zone.detail",
+    ),
+    "menu.game_ops.config_templates": (
+        "game_ops.bootstrap.read",
+        "game_ops.config_template.list",
+        "game_ops.config_template.detail",
+        "game_ops.config_template.render",
+    ),
+    "menu.game_ops.capability": (
+        "game_ops.bootstrap.read",
+        "game_ops.project.list",
+        "game_ops.project.detail",
+        "game_ops.project.test_connection",
+    ),
+    "game_ops.zone_binding:manage": (
+        "game_ops.zone_binding.port_preview",
+        "game_ops.zone_binding.create",
+        "game_ops.zone_binding.update",
+        "game_ops.zone_binding.delete",
+        "game_ops.zone_binding.list",
+        "game_ops.zone_binding.detail",
+    ),
+    "game_ops.zone:sync": (
+        "game_ops.zone.preview",
+        "game_ops.zone.sync",
+    ),
+    "game_ops.config_template:manage": (
+        "game_ops.config_template.port_reserve",
+        "game_ops.config_template.create",
+        "game_ops.config_template.update",
+        "game_ops.config_template.delete",
+        "game_ops.config_template.detail",
+        "game_ops.config_template.render",
+    ),
+    "game_ops.project:manage": (
+        "game_ops.project.create",
+        "game_ops.project.update",
+        "game_ops.project.delete",
+        "game_ops.project.detail",
+    ),
+    "game_ops.project:test": ("game_ops.project.test_connection",),
 }
 
 from .observability import ADDITIONAL_MENU_API_PERMISSIONS, ADDITIONAL_PERMISSIONS

@@ -9,12 +9,14 @@ django.setup()
 from channels.routing import ProtocolTypeRouter, URLRouter
 from django.core.asgi import get_asgi_application
 
-from apps.jobs.realtime.routing import websocket_urlpatterns
+from apps.jobs.realtime.routing import (
+    websocket_urlpatterns as jobs_websocket_urlpatterns,
+)
 
 
 application = ProtocolTypeRouter(
     {
         "http": get_asgi_application(),
-        "websocket": URLRouter(websocket_urlpatterns),
+        "websocket": URLRouter([*jobs_websocket_urlpatterns]),
     }
 )

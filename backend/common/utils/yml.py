@@ -81,11 +81,7 @@ def dump_ansible_yaml(data, stream):
     )
 
 
-INVENTORY_LITERAL_PATHS = (
-    ("all", "hosts", "*", "ansible_host"),
-    ("all", "hosts", "*", "jms_asset", "address"),
-    ("all", "hosts", "*", "jms_asset", "origin_address"),
-)
+INVENTORY_LITERAL_PATHS = (("all", "hosts", "*", "ansible_host"),)
 
 
 def escape_ansible_jinja(value):

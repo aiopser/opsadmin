@@ -5,7 +5,6 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
-from apps.integrations.models import JumpServerSync
 from apps.monitoring.models import EnrollmentRun, SyncRecord
 from apps.security.models import SecurityCollection
 
@@ -26,7 +25,6 @@ class Command(BaseCommand):
             (SyncRecord, ["succeeded", "failed"]),
             (EnrollmentRun, ["succeeded", "failed"]),
             (SecurityCollection, ["success", "failed"]),
-            (JumpServerSync, ["succeeded", "failed", "preview"]),
         )
         for model, statuses in models:
             query = model.objects.filter(status__in=statuses, updated_at__lt=cutoff)

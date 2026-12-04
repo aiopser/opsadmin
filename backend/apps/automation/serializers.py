@@ -531,6 +531,7 @@ class WorkflowVersionSerializer(StandardModelSerializer):
     targetSelectorSchema = serializers.JSONField(
         source="target_selector_schema", required=False
     )
+    zoneTargetSteps = serializers.SerializerMethodField()
     createdAt = serializers.DateTimeField(source="created_at", read_only=True)
     updatedAt = serializers.DateTimeField(source="updated_at", read_only=True)
     graphSnapshot = serializers.JSONField(source="graph_snapshot", read_only=True)
@@ -547,7 +548,21 @@ class WorkflowVersionSerializer(StandardModelSerializer):
             raise serializers.ValidationError(
                 "BPMN XML is not supported; submit the graph protocol"
             )
+        targets = attrs.get("target_selector_schema")
+        if isinstance(targets, dict) and targets.get("kind") == "zone":
+            overrides = targets.get("stepOverrides", [])
+            if not isinstance(overrides, list) or any(
+                not isinstance(key, str) or not key for key in overrides
+            ):
+                raise serializers.ValidationError(
+                    {"targetSelectorSchema": "独立选服步骤必须是步骤编号列表"}
+                )
         return super().validate(attrs)
+
+    def get_zoneTargetSteps(self, instance):
+        from apps.game_ops.task_targets import zone_target_steps
+
+        return zone_target_steps(instance)
 
     class Meta:
         model = WorkflowVersion
@@ -560,6 +575,7 @@ class WorkflowVersionSerializer(StandardModelSerializer):
             "status",
             "inputSchema",
             "targetSelectorSchema",
+            "zoneTargetSteps",
             "editorMode",
             "graphSnapshot",
             "validationReport",

@@ -1,10 +1,12 @@
+import { getServiceBaseURL } from '@/utils/service';
+import { getAuthorization } from '../request/shared';
 import { request } from '../request';
 
 /**
  * 知识库域 API（wiki）。
  *
  * - 目录树：GET /api/v1/wiki/pages/tree（返回扁平节点列表，由前端组装成树）
- * - 文档：GET/POST/PUT/DELETE /api/v1/wiki/pages（serializer 输出 snake_case）
+ * - 文档：GET/POST/PATCH/DELETE /api/v1/wiki/pages（serializer 输出 snake_case）
  * - 图片：POST /api/v1/files（multipart，common/api/file_views.py）
  */
 
@@ -25,7 +27,7 @@ export function fetchCreateWikiPage(data: Api.Wiki.PagePayload) {
 
 /** 更新节点（标题 / 正文 / 父节点 / 排序） */
 export function fetchUpdateWikiPage(id: number, data: Api.Wiki.PagePayload) {
-  return request<Api.Wiki.PageDetail>({ url: `/api/v1/wiki/pages/${id}`, method: 'put', data });
+  return request<Api.Wiki.PageDetail>({ url: `/api/v1/wiki/pages/${id}`, method: 'patch', data });
 }
 
 /** 删除节点（CASCADE 连带删除全部子节点） */
@@ -52,4 +54,35 @@ function resolveBackendUrl(url: string) {
   if (!url.startsWith('/')) return url;
   const origin = import.meta.env.VITE_SERVICE_BASE_URL.replace(/\/+$/, '');
   return origin.startsWith('http') ? `${origin}${url}` : url;
+}
+/** 获取用于下载的版本化知识库备份。 */
+export async function fetchExportWikiBackup(pageId?: number) {
+  const isHttpProxy = import.meta.env.DEV && import.meta.env.VITE_HTTP_PROXY === 'Y';
+  const { baseURL } = getServiceBaseURL(import.meta.env, isHttpProxy);
+  const query = pageId === undefined ? '' : `?page_id=${pageId}`;
+  const contentType = pageId === undefined ? 'application/zip' : 'text/markdown';
+  const response = await fetch(`${baseURL}/api/v1/wiki/pages/export${query}`, {
+    headers: { Authorization: getAuthorization() ?? '' }
+  });
+  if (response.ok && response.headers.get('content-type')?.startsWith(contentType)) {
+    return response.blob();
+  }
+
+  const failure: unknown = await response.json().catch(() => null);
+  if (failure && typeof failure === 'object' && 'msg' in failure && typeof failure.msg === 'string') {
+    throw new Error(failure.msg);
+  }
+  throw new Error('知识库导出失败');
+}
+
+/** 上传备份并恢复到独立目录。 */
+export function fetchImportWikiBackup(file: File) {
+  const data = new FormData();
+  data.append('file', file);
+  return request<{ count: number; folder_title: string }>({
+    url: '/api/v1/wiki/pages/import',
+    method: 'post',
+    headers: { 'Content-Type': 'multipart/form-data' },
+    data
+  });
 }

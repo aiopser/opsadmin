@@ -45,15 +45,6 @@ const samples = {
     pauseEnrollmentPolicy: [7],
     getEnrollmentRuns: [7, 2]
   },
-  integrations: {
-    fetchJumpServers: ['example'],
-    saveJumpServer: [{}, undefined],
-    deleteJumpServer: [7],
-    testJumpServer: [7],
-    previewJumpServer: [7, [1, 2]],
-    confirmJumpServer: [7, 8],
-    fetchJumpServerRecords: [7]
-  },
   security: {
     getSecuritySubscriptions: [],
     saveSecuritySubscription: [{}, undefined],
@@ -103,7 +94,6 @@ function requests() {
             ['confirmEnrollmentPolicy', [7, { preview_token: 'synthetic', operation: 'enable' }]]
           ]
         : []),
-      ...(service === 'integrations' ? [['saveJumpServer', [{}, 7]]] : []),
       ...(service === 'security' ? [['saveSecuritySubscription', [{}, 7]]] : [])
     ];
     return variants.map(([name, args]) => ({ service, name, ...api[name](...args) }));

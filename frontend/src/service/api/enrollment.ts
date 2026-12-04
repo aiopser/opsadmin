@@ -44,8 +44,8 @@ interface Page<T> {
   total: number;
 }
 const base = '/api/v1/monitoring/enrollment-policies';
-export const getEnrollmentPolicies = (page: number, search: string) =>
-  request<Page<EnrollmentPolicy>>({ url: base, params: { pageNum: page, pageSize: 20, search } });
+export const getEnrollmentPolicies = (page: number, search: string, size = 20) =>
+  request<Page<EnrollmentPolicy>>({ url: base, params: { pageNum: page, pageSize: size, search } });
 export const saveEnrollmentPolicy = (id: number | undefined, data: EnrollmentPolicyInput) =>
   request<EnrollmentPolicy>({ url: id ? `${base}/${id}` : base, method: id ? 'put' : 'post', data });
 export const deleteEnrollmentPolicy = (id: number) => request<null>({ url: `${base}/${id}`, method: 'delete' });
@@ -58,8 +58,8 @@ export const confirmEnrollmentPolicy = (id: number, data: { preview_token: strin
   });
 export const pauseEnrollmentPolicy = (id: number) =>
   request<EnrollmentPolicy>({ url: `${base}/${id}/pause`, method: 'post' });
-export const getEnrollmentRuns = (policy: number, page: number) =>
+export const getEnrollmentRuns = (policy: number, page: number, size = 20) =>
   request<Page<EnrollmentRun>>({
     url: '/api/v1/monitoring/enrollment-runs',
-    params: { policy, pageNum: page, pageSize: 20 }
+    params: { policy, pageNum: page, pageSize: size }
   });

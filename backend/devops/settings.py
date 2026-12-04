@@ -81,13 +81,13 @@ INSTALLED_APPS = [
     "apps.cmdb.apps.CMDBConfig",
     "apps.consul.apps.ConsulConfig",
     "apps.monitoring.apps.MonitoringConfig",
-    "apps.integrations.apps.IntegrationsConfig",
     "apps.security.apps.SecurityConfig",
     "apps.provisioning.apps.ProvisioningConfig",
     "apps.automation.apps.AutomationConfig",
     "apps.jobs.apps.JobsConfig",
     "apps.ops.apps.OpsConfig",
     "apps.wiki.apps.WikiConfig",
+    "apps.game_ops.apps.GameOpsConfig",
     # Third-party apps
     "rest_framework",
     "drf_spectacular",
@@ -340,14 +340,6 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 60.0,
     },
     "security.sweep": {"task": "security.sweep", "schedule": 60.0},
-    "integrations.schedule-jumpserver": {
-        "task": "apps.integrations.tasks.schedule_jumpserver",
-        "schedule": 60.0,
-    },
-    "integrations.recover-jumpserver": {
-        "task": "apps.integrations.tasks.recover_stale_jumpserver",
-        "schedule": 60.0,
-    },
     "monitoring.dispatch-due-targets": {
         "task": "monitoring.dispatch_due_targets",
         "schedule": 60.0,
@@ -383,7 +375,7 @@ CELERY_BEAT_SCHEDULE = {
     },
 }
 
-# Settings consumed by the migrated JumpServer Ansible runner.  Keep these
+# Settings consumed by the vendored Ansible runner.  Keep these
 # configurable through the existing ini file while providing safe local
 # defaults for a fresh standalone checkout.
 DEBUG_DEV = ConfigDispose.get_bool_val("devops", "debug")
@@ -418,6 +410,11 @@ SPECTACULAR_SETTINGS = {
         "AutomationVersionStatusEnum": "apps.automation.models.CommandVersion.Status",
         "CommandRiskLevelEnum": "apps.automation.models.CommandAtom.RiskLevel",
         "HostExecutionStrategyEnum": "apps.jobs.models.ScheduledJob.HostStrategy",
+        "GameOpsEnvironmentEnum": "apps.game_ops.models.Environment",
+        "GameOpsConfigFileTypeEnum": "apps.game_ops.models.ConfigFileType",
+        "GameOpsZoneStatusEnum": "apps.game_ops.models.GameStatus",
+        "GameOpsZoneHealthStatusEnum": "apps.game_ops.models.ZoneHealthStatus",
+        "GameOpsZoneSyncStatusEnum": "apps.game_ops.models.GameZoneSyncRecord.Status",
     },
     "AUTHENTICATION_WHITELIST": [
         "common.auth.jwt.JWTAuthentication",

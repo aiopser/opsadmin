@@ -13,6 +13,9 @@ class MonitoringTargetSerializer(serializers.ModelSerializer):
         min_value=0, max_value=10080, required=False
     )
     connection_name = serializers.CharField(source="connection.name", read_only=True)
+    enrollment_policy_name = serializers.CharField(
+        source="enrollment_policy.name", read_only=True, default=""
+    )
     sync_state = serializers.SerializerMethodField()
 
     class Meta:

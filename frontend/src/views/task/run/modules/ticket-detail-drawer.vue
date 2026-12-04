@@ -168,7 +168,15 @@ watch(
             {{ ticket.workflowName || '-' }} · v{{ ticket.workflowVersion ?? '-' }}
           </ElDescriptionsItem>
           <ElDescriptionsItem label="目标选择">
-            主机 {{ ticket.hostIds.length }} · 分组 {{ ticket.groupIds.length }} · 标签 {{ ticket.tagIds.length }}
+            <span v-if="ticket.zoneTargets">
+              {{ ticket.zoneTargets.projectCode }} · {{ ticket.zoneTargets.zoneIds.length }} 个区服
+            </span>
+            <span v-else>
+              主机 {{ ticket.hostIds.length }} · 分组 {{ ticket.groupIds.length }} · 标签 {{ ticket.tagIds.length }}
+            </span>
+          </ElDescriptionsItem>
+          <ElDescriptionsItem v-if="ticket.zoneTargets" label="区服 ID">
+            {{ ticket.zoneTargets.zoneIds.join('、') }}
           </ElDescriptionsItem>
           <ElDescriptionsItem label="执行策略">
             {{ ticket.hostStrategy ? strategyRecord[ticket.hostStrategy] : '继承全局' }}

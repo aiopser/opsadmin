@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef } from 'vue';
+import { computed, onMounted, ref, shallowRef, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { ElMessageBox } from 'element-plus';
 import type { FormInstance, FormRules } from 'element-plus';
 import type {
+  ConsulConnection,
   ConsulRemoteRead,
   ConsulRemoteReadInput,
   ConsulTemplateFile,
@@ -12,11 +14,13 @@ import {
   compareConsulRemoteRead,
   deleteConsulTemplate,
   deployConsulTemplate,
+  getConsulConnections,
   getConsulTemplates,
   saveConsulTemplate
 } from '@/service/api/monitoring';
 import { fetchGetHostOptions } from '@/service/api/jobs';
 import { useAuth } from '@/hooks/business/auth';
+import { $t } from '@/locales';
 import CodeEditor from '@/components/common/code-editor/index.vue';
 import { useRemoteRead } from './use-remote-read';
 
@@ -25,28 +29,63 @@ defineOptions({ name: 'MonitoringConsulTemplate' });
 const { hasAuth } = useAuth();
 const { reading, readRemote, cancelRead } = useRemoteRead();
 const canReadRemote = computed(() => hasAuth('consul.template:read_remote') || hasAuth('consul.template:deploy'));
+const router = useRouter();
+const route = useRoute();
+const hasRulesRoute = computed(() => router.hasRoute('monitoring_rules'));
+const connections = shallowRef<ConsulConnection[]>([]);
+async function loadConnections() {
+  const { data, error } = await getConsulConnections();
+  if (!error && data) connections.value = data;
+}
 
 const keyword = ref('');
 const query = ref('');
+const templateFilter = ref('');
 const rows = shallowRef<ConsulTemplateFile[]>([]);
 const loading = ref(false);
 const visibleRows = computed(() =>
-  rows.value.filter(row => `${row.name} ${row.path}`.toLowerCase().includes(query.value.toLowerCase()))
+  rows.value.filter(
+    row =>
+      (!templateFilter.value || String(row.id) === templateFilter.value) &&
+      `${row.name} ${row.path} ${row.kv_key || ''}`.toLowerCase().includes(query.value.toLowerCase())
+  )
 );
 const page = ref(1);
-const pagedRows = computed(() => visibleRows.value.slice((page.value - 1) * 20, page.value * 20));
+const pageSize = ref(20);
+const pagedRows = computed(() =>
+  visibleRows.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value)
+);
+
+const columnChecks = ref<UI.TableColumnCheck[]>([
+  { prop: 'name', label: $t('page.monitoring.consulTemplate.name'), checked: true, visible: true },
+  { prop: 'host', label: $t('page.monitoring.consulTemplate.host'), checked: true, visible: true },
+  { prop: 'path', label: $t('page.monitoring.consulTemplate.path'), checked: true, visible: true },
+  { prop: 'rule', label: $t('page.monitoring.consulTemplate.rule'), checked: true, visible: true },
+  { prop: 'deploy', label: $t('page.monitoring.consulTemplate.lastDeploy'), checked: true, visible: true },
+  { prop: 'message', label: $t('page.monitoring.consulTemplate.deployMessage'), checked: true, visible: true },
+  { prop: 'operate', label: $t('common.operate'), checked: true, visible: true }
+]);
+
+function isColumnVisible(prop: string) {
+  return columnChecks.value.some(column => column.prop === prop && column.checked);
+}
 
 const deployStatusMeta: Record<string, { label: string; tag: 'info' | 'success' | 'danger' }> = {
-  pending: { label: '未下发', tag: 'info' },
-  queued: { label: '排队中', tag: 'info' },
-  running: { label: '下发中', tag: 'info' },
-  canceled: { label: '已取消', tag: 'info' },
-  success: { label: '成功', tag: 'success' },
-  failure: { label: '失败', tag: 'danger' }
+  pending: { label: $t('page.monitoring.consulTemplate.deployStatus.pending'), tag: 'info' },
+  queued: { label: $t('page.monitoring.consulTemplate.deployStatus.queued'), tag: 'info' },
+  running: { label: $t('page.monitoring.consulTemplate.deployStatus.running'), tag: 'info' },
+  canceled: { label: $t('page.monitoring.consulTemplate.deployStatus.canceled'), tag: 'info' },
+  success: { label: $t('page.monitoring.consulTemplate.deployStatus.success'), tag: 'success' },
+  failure: { label: $t('page.monitoring.consulTemplate.deployStatus.failure'), tag: 'danger' }
 };
 
 function deployTag(status: string) {
-  return deployStatusMeta[status] || { label: '未知', tag: 'info' as const };
+  return (
+    deployStatusMeta[status] || {
+      label: $t('page.monitoring.consulTemplate.deployStatus.unknown'),
+      tag: 'info' as const
+    }
+  );
 }
 
 function formatTime(value?: string | null) {
@@ -64,6 +103,7 @@ async function load() {
 }
 
 function search() {
+  templateFilter.value = '';
   query.value = keyword.value.trim();
   page.value = 1;
 }
@@ -71,6 +111,10 @@ function search() {
 function reset() {
   keyword.value = '';
   search();
+}
+
+function handleSizeChange() {
+  page.value = 1;
 }
 
 const editor = ref(false);
@@ -81,9 +125,9 @@ const form = ref<ConsulTemplateFileInput>(emptyForm());
 let editorSequence = 0;
 const fileKind = computed<{ label: string; tag: 'success' | 'primary' | 'info' }>(() => {
   const path = form.value.path.trim().toLowerCase();
-  if (path.endsWith('.ctmpl')) return { label: 'CTMPL 渲染模板', tag: 'success' };
-  if (path.endsWith('.hcl')) return { label: 'HCL 配置文件', tag: 'primary' };
-  return { label: '按路径后缀识别', tag: 'info' };
+  if (path.endsWith('.ctmpl')) return { label: $t('page.monitoring.consulTemplate.fileKind.ctmpl'), tag: 'success' };
+  if (path.endsWith('.hcl')) return { label: $t('page.monitoring.consulTemplate.fileKind.hcl'), tag: 'primary' };
+  return { label: $t('page.monitoring.consulTemplate.fileKind.bySuffix'), tag: 'info' };
 });
 
 const PATH_PATTERN = /^\/[A-Za-z0-9_./-]{1,500}$/;
@@ -112,11 +156,11 @@ function validatePath(_rule: unknown, value: string, callback: ValidateCallback)
     return;
   }
   if (!PATH_PATTERN.test(path)) {
-    callback(new Error('路径必须是以 / 开头的绝对路径，仅支持字母、数字与 _ - . / 字符'));
+    callback(new Error($t('page.monitoring.consulTemplate.form.pathInvalid')));
     return;
   }
   if (path.includes('..') || path.endsWith('/')) {
-    callback(new Error('路径不允许包含 .. 或以 / 结尾'));
+    callback(new Error($t('page.monitoring.consulTemplate.form.pathTraversal')));
     return;
   }
   callback();
@@ -130,7 +174,7 @@ function validateReloadCommand(_rule: unknown, value: string, callback: Validate
   }
   const tokens = command.split(' ');
   if (tokens.some(token => !RELOAD_TOKEN_PATTERN.test(token))) {
-    callback(new Error('命令包含不允许的字符（禁止引号、$、; | & > < 等）'));
+    callback(new Error($t('page.monitoring.consulTemplate.form.reloadCommandInvalidChars')));
     return;
   }
   const binary = tokens[0].split('/').pop() || '';
@@ -146,17 +190,17 @@ function validateReloadCommand(_rule: unknown, value: string, callback: Validate
     (binary === 'pkill' && tokens.slice(1).join(' ') === '-HUP -x consul-template') ||
     (binary === 'killall' && tokens.slice(1).join(' ') === '-HUP consul-template');
   if (!RELOAD_BIN_ALLOWLIST.has(tokens[0]) || !allowed) {
-    callback(new Error('仅允许重载或重启 consul-template，或发送 HUP'));
+    callback(new Error($t('page.monitoring.consulTemplate.form.reloadCommandNotAllowed')));
     return;
   }
   callback();
 }
 
 const rules: FormRules = {
-  name: [{ required: true, message: '请输入模板名称', trigger: 'blur' }],
-  host: [{ required: true, message: '请选择目标主机', trigger: 'change' }],
+  name: [{ required: true, message: $t('page.monitoring.consulTemplate.form.nameRequired'), trigger: 'blur' }],
+  host: [{ required: true, message: $t('page.monitoring.consulTemplate.form.hostRequired'), trigger: 'change' }],
   path: [
-    { required: true, message: '请输入远端文件路径', trigger: 'blur' },
+    { required: true, message: $t('page.monitoring.consulTemplate.form.pathRequired'), trigger: 'blur' },
     { validator: validatePath, trigger: 'blur' }
   ],
   reload_command: [{ validator: validateReloadCommand, trigger: 'blur' }]
@@ -166,7 +210,7 @@ const baseline = ref('');
 const dirty = computed(() => editor.value && baseline.value !== formSnapshot(form.value));
 
 function formSnapshot(value: ConsulTemplateFileInput) {
-  return JSON.stringify([value.name, value.host ?? null, value.path, value.content, value.reload_command]);
+  return JSON.stringify(value);
 }
 
 function emptyForm(): ConsulTemplateFileInput {
@@ -174,11 +218,15 @@ function emptyForm(): ConsulTemplateFileInput {
 }
 
 function confirmDiscard() {
-  return ElMessageBox.confirm('当前草稿尚未保存，关闭后将丢失修改。', '放弃修改？', {
-    type: 'warning',
-    confirmButtonText: '放弃修改',
-    cancelButtonText: '继续编辑'
-  })
+  return ElMessageBox.confirm(
+    $t('page.monitoring.consulTemplate.discardMessage'),
+    $t('page.monitoring.consulTemplate.discardTitle'),
+    {
+      type: 'warning',
+      confirmButtonText: $t('page.monitoring.consulTemplate.discardConfirm'),
+      cancelButtonText: $t('page.monitoring.consulTemplate.discardCancel')
+    }
+  )
     .then(() => true)
     .catch(() => false);
 }
@@ -233,6 +281,7 @@ function add() {
   form.value = emptyForm();
   baseline.value = formSnapshot(form.value);
   editor.value = true;
+  loadConnections();
   if (!hostOptions.value.length) searchHosts('');
 }
 
@@ -244,10 +293,15 @@ function edit(row: ConsulTemplateFile) {
     host: row.host,
     path: row.path,
     content: row.content,
-    reload_command: row.reload_command
+    reload_command: row.reload_command,
+    kv_connection: row.kv_connection ?? null,
+    kv_key: row.kv_key ?? '',
+    rendered_path: row.rendered_path ?? '',
+    reload_target: row.reload_target ?? ''
   };
   baseline.value = formSnapshot(form.value);
   editor.value = true;
+  loadConnections();
   ensureHostOption(row);
 }
 
@@ -270,7 +324,7 @@ function isCurrentDraft(snapshot: { host: number; path: string; content: string;
 async function readFromHost() {
   const { host, path, content } = form.value;
   if (!host || !path.trim()) {
-    window.$message?.warning('请先选择主机并填写文件路径');
+    window.$message?.warning($t('page.monitoring.consulTemplate.selectHostAndPath'));
     return;
   }
   const sequence = editorSequence;
@@ -278,25 +332,29 @@ async function readFromHost() {
   const result = await readRemote({ host, path });
   if (!result || sequence !== editorSequence || !editor.value) return;
   if (!isCurrentDraft(snapshot)) {
-    window.$message?.warning('主机、路径或编辑内容已变化，未替换当前草稿');
+    window.$message?.warning($t('page.monitoring.consulTemplate.draftChanged'));
     return;
   }
   if (!result.exists || result.content === null) {
-    window.$message?.warning('远端文件不存在，当前草稿保持不变');
+    window.$message?.warning($t('page.monitoring.consulTemplate.remoteMissing'));
     return;
   }
   if (content && content !== result.content) {
     try {
-      await ElMessageBox.confirm('用远端文件内容替换当前编辑器草稿？此操作不会保存或下发。', '读取到草稿', {
-        type: 'warning'
-      });
+      await ElMessageBox.confirm(
+        $t('page.monitoring.consulTemplate.replaceDraftConfirm'),
+        $t('page.monitoring.consulTemplate.replaceDraftTitle'),
+        {
+          type: 'warning'
+        }
+      );
     } catch {
       return;
     }
   }
   if (isCurrentDraft(snapshot)) {
     form.value.content = result.content;
-    window.$notification?.success('已读取到草稿，尚未保存或下发');
+    window.$notification?.success($t('page.monitoring.consulTemplate.draftRead'));
   }
 }
 
@@ -307,10 +365,13 @@ async function save() {
   if (!(await formRef.value?.validate().catch(() => false))) return;
   saving.value = true;
   try {
-    const { error } = await saveConsulTemplate(editingId.value, form.value);
+    const { error } = await saveConsulTemplate(editingId.value, {
+      ...form.value,
+      kv_connection: form.value.kv_connection ?? null
+    });
     if (!error) {
       editor.value = false;
-      window.$notification?.success('保存成功');
+      window.$notification?.success($t('page.monitoring.consulTemplate.saveSuccess'));
       await load();
     }
   } finally {
@@ -321,7 +382,7 @@ async function save() {
 async function remove(row: ConsulTemplateFile) {
   const { error } = await deleteConsulTemplate(row.id);
   if (!error) {
-    window.$notification?.success('已删除');
+    window.$notification?.success($t('page.monitoring.consulTemplate.deleteSuccess'));
     await load();
   }
 }
@@ -343,7 +404,9 @@ async function compareFile(input: ConsulRemoteReadInput, content: string, row?: 
   const sequence = comparisonSequence;
   comparisonRow.value = row;
   comparisonPath.value = input.path;
-  comparisonHost.value = row ? `${row.host_name} (${row.host_ip})` : `主机 #${input.host}`;
+  comparisonHost.value = row
+    ? `${row.host_name} (${row.host_ip})`
+    : $t('page.monitoring.consulTemplate.hostFallback', { id: input.host });
   comparisonRead.value = undefined;
   comparisonContent.value = content;
   comparisonDiff.value = '';
@@ -354,17 +417,21 @@ async function compareFile(input: ConsulRemoteReadInput, content: string, row?: 
     const remote = await readRemote(input);
     if (sequence !== comparisonSequence || !comparisonVisible.value) return;
     if (!remote) {
-      comparisonError.value = '读取未完成，原配置未改动，请重试';
+      comparisonError.value = $t('page.monitoring.consulTemplate.readIncomplete');
       return;
     }
     const { data, error } = await compareConsulRemoteRead(remote.id, content);
     if (sequence !== comparisonSequence || !comparisonVisible.value) return;
     if (error || !data) {
-      comparisonError.value = '差异比较失败，请重新读取';
+      comparisonError.value = $t('page.monitoring.consulTemplate.compareFailed');
       return;
     }
     comparisonRead.value = remote;
-    comparisonDiff.value = data.diff || (data.changed ? '将新建空文件' : '文件内容一致');
+    comparisonDiff.value =
+      data.diff ||
+      (data.changed
+        ? $t('page.monitoring.consulTemplate.diffCreateEmpty')
+        : $t('page.monitoring.consulTemplate.diffIdentical'));
   } finally {
     if (sequence === comparisonSequence) comparing.value = false;
   }
@@ -372,7 +439,7 @@ async function compareFile(input: ConsulRemoteReadInput, content: string, row?: 
 
 function showDraftDiff() {
   if (!form.value.host || !form.value.path.trim()) {
-    window.$message?.warning('请先选择主机并填写文件路径');
+    window.$message?.warning($t('page.monitoring.consulTemplate.selectHostAndPath'));
     return;
   }
   compareFile({ host: form.value.host, path: form.value.path }, form.value.content);
@@ -396,9 +463,17 @@ async function confirmDeploy() {
   deployingId.value = row.id;
   try {
     await ElMessageBox.confirm(
-      `确认将「${row.name}」下发到主机 ${row.host_name}？将覆盖远端文件 ${row.path} 并执行 reload 命令。`,
-      '下发确认',
-      { type: 'warning', confirmButtonText: '下发', cancelButtonText: '取消' }
+      $t('page.monitoring.consulTemplate.deployConfirm', {
+        name: row.name,
+        host: row.host_name,
+        path: row.path
+      }),
+      $t('page.monitoring.consulTemplate.deployConfirmTitle'),
+      {
+        type: 'warning',
+        confirmButtonText: $t('page.monitoring.consulTemplate.deployAction'),
+        cancelButtonText: $t('common.cancel')
+      }
     );
   } catch {
     deployingId.value = undefined;
@@ -408,7 +483,7 @@ async function confirmDeploy() {
   try {
     const { data, error } = await deployConsulTemplate(row.id, remote.id);
     if (!error && data) {
-      window.$notification?.success('下发任务已提交');
+      window.$notification?.success($t('page.monitoring.consulTemplate.deploySubmitted'));
       comparisonVisible.value = false;
       await load();
     } else comparisonRead.value = undefined;
@@ -417,88 +492,195 @@ async function confirmDeploy() {
   }
 }
 
+watch(
+  () => route.query.template,
+  template => {
+    if (route.name !== 'monitoring_consul-template') return;
+    templateFilter.value = typeof template === 'string' ? template : '';
+    keyword.value = '';
+    query.value = '';
+    page.value = 1;
+  },
+  { immediate: true }
+);
 onMounted(load);
 </script>
 
 <template>
-  <div class="flex-col-stretch gap-16px">
-    <SearchPanel @search="search" @reset="reset">
+  <div class="min-h-500px flex-col-stretch gap-16px overflow-hidden lt-sm:overflow-auto">
+    <SearchPanel @reset="reset" @search="search">
       <ElForm label-width="80px" @submit.prevent="search">
-        <ElFormItem label="关键词">
-          <ElInput v-model="keyword" clearable placeholder="模板名称 / 文件路径" @keyup.enter="search" />
+        <ElFormItem :label="$t('page.monitoring.consulTemplate.keyword')">
+          <ElInput
+            v-model="keyword"
+            clearable
+            :placeholder="$t('page.monitoring.consulTemplate.keywordPlaceholder')"
+            @keyup.enter="search"
+          />
         </ElFormItem>
       </ElForm>
     </SearchPanel>
-    <ElCard class="card-wrapper">
+    <ElCard class="card-wrapper sm:flex-1-hidden">
       <template #header>
-        <div class="flex items-center justify-between gap-12px">
-          <span>配置文件管理</span>
-          <div class="flex gap-8px">
-            <ElButton v-if="hasAuth('consul.template:create')" type="primary" @click="add">新增模板</ElButton>
-            <ElButton :loading="loading" @click="load">刷新</ElButton>
-          </div>
+        <div class="flex items-center justify-between">
+          <p>{{ $t('page.monitoring.consulTemplate.title') }}</p>
+          <TableHeaderOperation
+            v-model:columns="columnChecks"
+            :loading="loading"
+            :show-add="hasAuth('consul.template:create')"
+            :show-batch-delete="false"
+            @add="add"
+            @refresh="load"
+          />
         </div>
       </template>
-      <ElTable v-loading="loading" :data="pagedRows" border>
-        <ElTableColumn prop="name" label="名称" min-width="140" align="center" show-overflow-tooltip />
-        <ElTableColumn label="目标主机" min-width="180" align="center" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.host_name }} ({{ row.host_ip }})</template>
-        </ElTableColumn>
-        <ElTableColumn prop="path" label="远端路径" min-width="220" align="center" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span class="font-mono">{{ row.path }}</span>
+      <div class="h-[calc(100%-52px)]">
+        <ElTable v-loading="loading" height="100%" border class="sm:h-full" :data="pagedRows">
+          <ElTableColumn
+            v-if="isColumnVisible('name')"
+            prop="name"
+            :label="$t('page.monitoring.consulTemplate.name')"
+            min-width="140"
+            align="center"
+            show-overflow-tooltip
+          />
+          <ElTableColumn
+            v-if="isColumnVisible('host')"
+            :label="$t('page.monitoring.consulTemplate.host')"
+            min-width="180"
+            align="center"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">{{ row.host_name }} ({{ row.host_ip }})</template>
+          </ElTableColumn>
+          <ElTableColumn
+            v-if="isColumnVisible('path')"
+            prop="path"
+            :label="$t('page.monitoring.consulTemplate.path')"
+            min-width="220"
+            align="center"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">
+              <span class="font-mono">{{ row.path }}</span>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            v-if="isColumnVisible('rule')"
+            :label="$t('page.monitoring.consulTemplate.rule')"
+            min-width="235"
+          >
+            <template #default="{ row }">
+              <div v-if="row.kv_key" class="flex flex-col items-start gap-4px">
+                <RouterLink
+                  v-if="hasRulesRoute && row.kv_connection"
+                  class="text-primary font-mono"
+                  :to="{
+                    name: 'monitoring_rules',
+                    query: { search: row.kv_key, connection: String(row.kv_connection) }
+                  }"
+                >
+                  {{ row.kv_key }}
+                </RouterLink>
+                <span v-else class="font-mono">{{ row.kv_key }}</span>
+                <span class="break-all text-12px">
+                  {{ row.kv_connection_name || $t('page.monitoring.consulTemplate.connectionRemoved')
+                  }}{{ row.kv_connection_active ? '' : $t('page.monitoring.consulTemplate.connectionUnavailable') }}
+                </span>
+                <span v-if="row.rendered_path" class="break-all text-12px font-mono">{{ row.rendered_path }}</span>
+                <span v-if="row.reload_target" class="break-all text-12px">{{ row.reload_target }}</span>
+              </div>
+              <span v-else>—</span>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            v-if="isColumnVisible('deploy')"
+            :label="$t('page.monitoring.consulTemplate.lastDeploy')"
+            min-width="200"
+            align="center"
+          >
+            <template #default="{ row }">
+              <div class="flex items-center justify-center gap-8px">
+                <ElTag :type="deployTag(row.last_deploy_status).tag">
+                  {{ deployTag(row.last_deploy_status).label }}
+                </ElTag>
+                <span class="text-12px text-[var(--el-text-color-secondary)]">
+                  {{ formatTime(row.last_deploy_at) }}
+                </span>
+              </div>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            v-if="isColumnVisible('message')"
+            :label="$t('page.monitoring.consulTemplate.deployMessage')"
+            min-width="160"
+            align="center"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">{{ row.last_deploy_message || '—' }}</template>
+          </ElTableColumn>
+          <ElTableColumn
+            v-if="isColumnVisible('operate')"
+            :label="$t('common.operate')"
+            width="230"
+            align="center"
+            fixed="right"
+          >
+            <template #default="{ row }">
+              <ElButton
+                v-if="canReadRemote"
+                link
+                type="primary"
+                :loading="deployingId === row.id"
+                :disabled="deployingId !== undefined"
+                @click="deploy(row)"
+              >
+                {{
+                  hasAuth('consul.template:deploy')
+                    ? $t('page.monitoring.consulTemplate.compareAndDeploy')
+                    : $t('page.monitoring.consulTemplate.viewDiff')
+                }}
+              </ElButton>
+              <ElButton v-if="hasAuth('consul.template:update')" link type="primary" @click="edit(row)">
+                {{ $t('common.edit') }}
+              </ElButton>
+              <ElPopconfirm
+                v-if="hasAuth('consul.template:delete')"
+                :title="$t('page.monitoring.consulTemplate.deleteConfirm')"
+                @confirm="remove(row)"
+              >
+                <template #reference>
+                  <ElButton link type="danger">{{ $t('common.delete') }}</ElButton>
+                </template>
+              </ElPopconfirm>
+            </template>
+          </ElTableColumn>
+          <template #empty>
+            <ElEmpty :description="$t('page.monitoring.consulTemplate.empty')">
+              <ElButton v-if="hasAuth('consul.template:create')" @click="add">
+                {{ $t('page.monitoring.consulTemplate.addTemplate') }}
+              </ElButton>
+            </ElEmpty>
           </template>
-        </ElTableColumn>
-        <ElTableColumn label="最近下发" min-width="200" align="center">
-          <template #default="{ row }">
-            <div class="flex items-center justify-center gap-8px">
-              <ElTag :type="deployTag(row.last_deploy_status).tag">{{ deployTag(row.last_deploy_status).label }}</ElTag>
-              <span class="text-12px text-[var(--el-text-color-secondary)]">{{ formatTime(row.last_deploy_at) }}</span>
-            </div>
-          </template>
-        </ElTableColumn>
-        <ElTableColumn label="下发说明" min-width="160" align="center" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.last_deploy_message || '—' }}</template>
-        </ElTableColumn>
-        <ElTableColumn label="操作" width="230" align="center" fixed="right">
-          <template #default="{ row }">
-            <ElButton
-              v-if="canReadRemote"
-              link
-              type="primary"
-              :loading="deployingId === row.id"
-              :disabled="deployingId !== undefined"
-              @click="deploy(row)"
-            >
-              {{ hasAuth('consul.template:deploy') ? '比较并下发' : '查看差异' }}
-            </ElButton>
-            <ElButton v-if="hasAuth('consul.template:update')" link type="primary" @click="edit(row)">编辑</ElButton>
-            <ElPopconfirm
-              v-if="hasAuth('consul.template:delete')"
-              title="确认删除该模板？仅删除平台记录，不影响远端文件。"
-              @confirm="remove(row)"
-            >
-              <template #reference><ElButton link type="danger">删除</ElButton></template>
-            </ElPopconfirm>
-          </template>
-        </ElTableColumn>
-        <template #empty>
-          <ElEmpty description="暂无托管模板">
-            <ElButton v-if="hasAuth('consul.template:create')" @click="add">新增模板</ElButton>
-          </ElEmpty>
-        </template>
-      </ElTable>
-      <ElPagination
-        v-model:current-page="page"
-        class="mt-16px justify-end"
-        :page-size="20"
-        :total="visibleRows.length"
-        layout="total, prev, pager, next"
-      />
+        </ElTable>
+      </div>
+      <div class="mt-20px flex justify-end">
+        <ElPagination
+          v-if="visibleRows.length"
+          v-model:current-page="page"
+          v-model:page-size="pageSize"
+          :total="visibleRows.length"
+          :page-sizes="[10, 20, 50, 100]"
+          layout="total,prev,pager,next,sizes"
+          @size-change="handleSizeChange"
+        />
+      </div>
     </ElCard>
     <ElDrawer
       v-model="editor"
-      :title="editingId ? '编辑托管模板' : '新增托管模板'"
+      :title="
+        editingId ? $t('page.monitoring.consulTemplate.editTitle') : $t('page.monitoring.consulTemplate.addTitle')
+      "
       size="min(960px, 100vw)"
       :close-on-click-modal="false"
       :before-close="handleBeforeClose"
@@ -516,8 +698,8 @@ onMounted(load);
         <ElFormItem prop="name">
           <template #label>
             <FormLabelHelp
-              label="模板名称"
-              :help="['建议按「服务-用途」命名，如 prometheus-rules、gohangout-conf。']"
+              :label="$t('page.monitoring.consulTemplate.form.name')"
+              :help="[$t('page.monitoring.consulTemplate.form.nameHelp')]"
             />
           </template>
           <ElInput v-model="form.name" maxlength="128" />
@@ -525,8 +707,8 @@ onMounted(load);
         <ElFormItem prop="host">
           <template #label>
             <FormLabelHelp
-              label="目标主机"
-              :help="['选择已接入 CMDB 的 Linux 主机；读取、比较和下发都通过该主机执行。']"
+              :label="$t('page.monitoring.consulTemplate.host')"
+              :help="[$t('page.monitoring.consulTemplate.form.hostHelp')]"
             />
           </template>
           <ElSelect
@@ -536,7 +718,7 @@ onMounted(load);
             clearable
             :remote-method="searchHosts"
             :loading="hostLoading"
-            placeholder="输入主机名或 IP 搜索 Linux 主机"
+            :placeholder="$t('page.monitoring.consulTemplate.form.hostPlaceholder')"
             class="w-full"
           >
             <ElOption v-for="item in hostOptions" :key="item.id" :value="item.id" :label="hostLabel(item)" />
@@ -545,10 +727,10 @@ onMounted(load);
         <ElFormItem prop="path">
           <template #label>
             <FormLabelHelp
-              label="远端路径"
+              :label="$t('page.monitoring.consulTemplate.path')"
               :help="[
-                '必须是 .hcl 或 .ctmpl 的绝对路径，仅支持字母、数字与 _ - . / 字符。',
-                '读取和保存草稿不会修改主机文件。'
+                $t('page.monitoring.consulTemplate.form.pathHelp1'),
+                $t('page.monitoring.consulTemplate.form.pathHelp2')
               ]"
             />
           </template>
@@ -562,47 +744,95 @@ onMounted(load);
         <ElFormItem prop="reload_command">
           <template #label>
             <FormLabelHelp
-              label="reload 命令"
+              :label="$t('page.monitoring.consulTemplate.form.reloadCommand')"
               :help="[
-                '仅允许重载/重启 consul-template，或发送 HUP；留空表示只写文件不重载。',
-                '允许：systemctl reload|restart consul-template、service consul-template reload|restart、pkill -HUP -x consul-template、killall -HUP consul-template。'
+                $t('page.monitoring.consulTemplate.form.reloadCommandHelp1'),
+                $t('page.monitoring.consulTemplate.form.reloadCommandHelp2')
               ]"
             />
           </template>
           <ElInput v-model="form.reload_command" placeholder="systemctl reload consul-template" maxlength="512" />
         </ElFormItem>
+        <ElFormItem :label="$t('page.monitoring.consulTemplate.form.kvConnection')">
+          <ElSelect
+            v-model="form.kv_connection"
+            clearable
+            filterable
+            class="w-full"
+            :placeholder="$t('page.monitoring.consulTemplate.form.kvConnectionPlaceholder')"
+          >
+            <ElOption
+              v-for="connection in connections"
+              :key="connection.id"
+              :label="connection.name"
+              :value="connection.id"
+            />
+          </ElSelect>
+        </ElFormItem>
+        <ElFormItem :label="$t('page.monitoring.consulTemplate.form.kvKey')">
+          <ElInput
+            v-model="form.kv_key"
+            maxlength="512"
+            :placeholder="$t('page.monitoring.consulTemplate.form.kvKeyPlaceholder')"
+          />
+        </ElFormItem>
+        <ElFormItem :label="$t('page.monitoring.consulTemplate.form.renderedPath')">
+          <ElInput
+            v-model="form.rendered_path"
+            maxlength="512"
+            placeholder="/usr/local/prometheus/rules/nbaHostRules.yml"
+          />
+        </ElFormItem>
+        <ElFormItem :label="$t('page.monitoring.consulTemplate.form.reloadTarget')">
+          <div class="w-full">
+            <ElInput
+              v-model="form.reload_target"
+              maxlength="255"
+              :placeholder="$t('page.monitoring.consulTemplate.form.reloadTargetPlaceholder')"
+            />
+            <p class="mt-6px text-12px text-[var(--el-text-color-regular)]">
+              {{ $t('page.monitoring.consulTemplate.form.reloadTargetHint') }}
+            </p>
+          </div>
+        </ElFormItem>
         <ElFormItem>
           <template #label>
             <FormLabelHelp
-              label="文件内容"
+              :label="$t('page.monitoring.consulTemplate.form.content')"
               :help="[
-                '支持 HCL 配置与 CTMPL 模板；保存草稿不会写入主机。',
-                '下发时先比较远端差异，确认后备份原文件再写入。'
+                $t('page.monitoring.consulTemplate.form.contentHelp1'),
+                $t('page.monitoring.consulTemplate.form.contentHelp2')
               ]"
             />
           </template>
           <div class="w-full">
             <div v-if="canReadRemote" class="mb-12px flex gap-8px">
-              <ElButton :loading="reading" :disabled="saving" @click="readFromHost">从主机读取</ElButton>
-              <ElButton :disabled="reading || saving" @click="showDraftDiff">比较远端差异</ElButton>
+              <ElButton :loading="reading" :disabled="saving" @click="readFromHost">
+                {{ $t('page.monitoring.consulTemplate.readFromHost') }}
+              </ElButton>
+              <ElButton :disabled="reading || saving" @click="showDraftDiff">
+                {{ $t('page.monitoring.consulTemplate.compareRemoteDiff') }}
+              </ElButton>
             </div>
             <CodeEditor
               v-model="form.content"
               language="plaintext"
               height="460px"
-              placeholder="可粘贴 HCL 配置或 CTMPL 模板，也可从主机读取现有文件"
+              :placeholder="$t('page.monitoring.consulTemplate.form.contentPlaceholder')"
             />
           </div>
         </ElFormItem>
       </ElForm>
       <template #footer>
-        <ElButton :disabled="saving" @click="requestClose">取消</ElButton>
-        <ElButton type="primary" :loading="saving" :disabled="reading" @click="save">保存草稿</ElButton>
+        <ElButton :disabled="saving" @click="requestClose">{{ $t('common.cancel') }}</ElButton>
+        <ElButton type="primary" :loading="saving" :disabled="reading" @click="save">
+          {{ $t('page.monitoring.consulTemplate.saveDraft') }}
+        </ElButton>
       </template>
     </ElDrawer>
     <ElDrawer
       v-model="comparisonVisible"
-      title="远端文件差异"
+      :title="$t('page.monitoring.consulTemplate.diff.title')"
       size="min(1080px, 100vw)"
       :close-on-click-modal="false"
       @close="closeComparison"
@@ -611,7 +841,7 @@ onMounted(load);
       <ElAlert v-if="comparisonError" :title="comparisonError" type="error" :closable="false" class="mb-16px" />
       <ElAlert
         v-else-if="comparisonRead?.exists === false"
-        title="远端文件不存在，本次下发将新建文件"
+        :title="$t('page.monitoring.consulTemplate.diff.remoteMissing')"
         type="info"
         :closable="false"
         class="mb-16px"
@@ -620,24 +850,30 @@ onMounted(load);
       <div v-else-if="comparisonRead" class="flex flex-col gap-16px">
         <div class="grid grid-cols-1 gap-16px lg:grid-cols-2">
           <section>
-            <p>远端当前文件</p>
+            <p>{{ $t('page.monitoring.consulTemplate.diff.remoteFile') }}</p>
             <CodeEditor :model-value="comparisonRead.content ?? ''" readonly language="plaintext" height="300px" />
           </section>
           <section>
-            <p>{{ comparisonRow ? '已保存的待下发配置' : '当前草稿快照' }}</p>
+            <p>
+              {{
+                comparisonRow
+                  ? $t('page.monitoring.consulTemplate.diff.savedConfig')
+                  : $t('page.monitoring.consulTemplate.diff.draftSnapshot')
+              }}
+            </p>
             <CodeEditor :model-value="comparisonContent" readonly language="plaintext" height="300px" />
           </section>
         </div>
         <section>
-          <p>差异（− 远端内容，+ 待下发内容）</p>
+          <p>{{ $t('page.monitoring.consulTemplate.diff.diffTitle') }}</p>
           <CodeEditor :model-value="comparisonDiff" readonly language="plaintext" height="220px" />
         </section>
         <p class="text-12px text-[var(--el-text-color-regular)]">
-          读取结果10分钟有效。下发时会再次校验远端内容；已变化的文件不会覆盖。
+          {{ $t('page.monitoring.consulTemplate.diff.validityHint') }}
         </p>
       </div>
       <template #footer>
-        <ElButton @click="comparisonVisible = false">关闭</ElButton>
+        <ElButton @click="comparisonVisible = false">{{ $t('common.close') }}</ElButton>
         <ElButton
           v-if="comparisonRow && hasAuth('consul.template:deploy')"
           type="primary"
@@ -645,7 +881,11 @@ onMounted(load);
           :disabled="!comparisonRead || comparing"
           @click="confirmDeploy"
         >
-          确认下发并重载
+          {{
+            comparisonRow?.reload_command
+              ? $t('page.monitoring.consulTemplate.diff.deployAndReload')
+              : $t('page.monitoring.consulTemplate.diff.deployOnly')
+          }}
         </ElButton>
       </template>
     </ElDrawer>

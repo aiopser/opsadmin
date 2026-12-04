@@ -1,0 +1,103 @@
+{
+    "name": "eplan",
+    "host": "192.168.2.238",
+    "mcast_ip": "239.0.15.5",
+    "addr_mcast_ip": "239.0.14.4",
+    "server_id": "9999",
+    "redis": {
+        "ip": "192.168.2.238",
+        "port": 6379
+    },
+    "kafka": {
+	"ip": "192.168.2.238",
+	"topic": "eplan_log"
+    },
+    "mysql": {
+	"ip": "192.168.2.238",
+	"user": "msguo",
+	"passwd": "Hy123456!",
+	"port": "3306",
+	"log_db_name": "EPLAN_LOG"
+    },
+    "mysql2": {
+	"ip": "192.168.2.238",
+	"user": "msguo",
+	"passwd": "Hy123456!",
+	"port": "3306",
+	"log_db_name": "EPLAN_LOG"
+    },
+    "battle": {
+        "name": "battle",
+        "id": 52000,
+        "port": 52000
+    },
+    "login": {
+        "name": "login",
+        "id": 52001,
+        "port": 52001
+    },
+    "online": {
+        "name": "online",
+        "id": 52002,
+        "port": 52002
+    },
+    "cache": {
+        "name": "cache",
+        "id": 52003,
+        "port": 52003
+    },
+    "matching": {
+        "name": "matching",
+        "id": 52004,
+        "port": 52004
+    },
+    "gm": {
+        "name": "gmmanager",
+        "id": 52005,
+        "port": 52005
+    },
+    "log": {
+        "name": "log",
+        "id": 52006,
+        "port": 52006
+    },
+    "db": {
+        "name": "db",
+        "id": 52007,
+        "port": 52007,
+        "recv_key": 43101,
+        "send_key": 43102
+    },
+    "db1": {
+        "name": "db",
+        "id": 52017,
+        "port": 52017,
+        "recv_key": 43103,
+        "send_key": 43104
+    },
+    "dbproxy": {
+        "name": "dbproxy",
+        "id": 52008,
+        "port": 52008
+    },
+    "world": {
+        "name": "world",
+        "id": 52028,
+        "port": 52028
+    },
+    "switch": {
+        "name": "switch",
+        "id": 52009,
+        "port": 52009
+    },
+    "alliance": {
+        "name": "alliance",
+        "id": 52010,
+        "port": 52010
+    },
+    "iggsdk": {
+        "name": "igg_sdk",
+        "id": 52011,
+        "port": 52011
+    }
+}

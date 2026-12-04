@@ -5,6 +5,7 @@ import type { TreeNodeData } from 'element-plus';
 import type { ConsulConnection, ConsulKvValue } from '@/service/api/monitoring';
 import { deleteConsulKv, getConsulKvKeys, getConsulKvValue, updateConsulKv } from '@/service/api/monitoring';
 import { useAuth } from '@/hooks/business/auth';
+import { $t } from '@/locales';
 import CodeEditor from '@/components/common/code-editor/index.vue';
 
 defineOptions({ name: 'ConsulKvDrawer' });
@@ -14,9 +15,10 @@ type EditorLanguage = 'shell' | 'python' | 'powershell' | 'yaml' | 'json' | 'pla
 
 interface Props {
   visible: boolean;
-  connection?: ConsulConnection;
+  connection?: Pick<ConsulConnection, 'id' | 'name'>;
+  initialKey?: string;
 }
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), { initialKey: '', connection: undefined });
 const emit = defineEmits<{ 'update:visible': [value: boolean] }>();
 
 const { hasAuth } = useAuth();
@@ -55,6 +57,7 @@ const creating = ref(false);
 const editing = ref(false);
 const saving = ref(false);
 const draft = ref('');
+let valueRequest = 0;
 
 function kvLabel(path: string) {
   const name = path.endsWith('/') ? path.slice(0, -1) : path;
@@ -77,7 +80,7 @@ async function loadNode(node: unknown, resolve: (children: KvNode[]) => void) {
   const prefix = level === 0 ? '' : String((node as { data: KvNode }).data.path);
   const { data, error } = await getConsulKvKeys(connection.id, prefix);
   if (error) {
-    window.$message?.error('KV 列表读取失败，请检查连接与 Key 读取权限');
+    window.$message?.error($t('page.monitoring.consul.kv.listFailed'));
     resolve([]);
     return;
   }
@@ -86,19 +89,23 @@ async function loadNode(node: unknown, resolve: (children: KvNode[]) => void) {
 
 async function onNodeClick(node: KvNode) {
   selectedPath.value = node.path;
-  if (!node.leaf || !props.connection || editing.value) return;
+  const connection = props.connection;
+  if (!node.leaf || !connection || editing.value) return;
+  valueRequest += 1;
+  const sequence = valueRequest;
   valueLoading.value = true;
   valueError.value = false;
   current.value = undefined;
   try {
-    const { data, error } = await getConsulKvValue(props.connection.id, node.path);
+    const { data, error } = await getConsulKvValue(connection.id, node.path);
+    if (sequence !== valueRequest) return;
     if (error) {
       valueError.value = true;
       return;
     }
     if (data) current.value = data;
   } finally {
-    valueLoading.value = false;
+    if (sequence === valueRequest) valueLoading.value = false;
   }
 }
 
@@ -125,25 +132,25 @@ function reloadKeyFolder(keyPath: string) {
 
 async function copyText(text: string, successTip: string) {
   if (!clipboardSupported.value) {
-    window.$message?.warning('当前浏览器不支持一键复制');
+    window.$message?.warning($t('page.monitoring.consul.kv.copyUnsupported'));
     return;
   }
   try {
     await copyToClipboard(text);
     window.$notification?.success(successTip);
   } catch {
-    window.$message?.error('复制失败，请检查浏览器剪贴板权限');
+    window.$message?.error($t('page.monitoring.consul.kv.copyFailed'));
   }
 }
 
 function copyKey() {
   const key = current.value?.key;
-  if (key) copyText(key, 'Key 路径已复制');
+  if (key) copyText(key, $t('page.monitoring.consul.kv.keyCopied'));
 }
 
 function copyValue() {
   const value = current.value?.value;
-  if (value !== undefined) copyText(value, 'Value 内容已复制');
+  if (value !== undefined) copyText(value, $t('page.monitoring.consul.kv.valueCopied'));
 }
 
 function reformatJson(text: string, space: 0 | 2) {
@@ -158,7 +165,7 @@ function formatDraft(space: 0 | 2) {
   if (!draft.value.trim()) return;
   const formatted = reformatJson(draft.value, space);
   if (formatted === null) {
-    window.$message?.error('内容不是合法 JSON，无法格式化');
+    window.$message?.error($t('page.monitoring.consul.kv.invalidJson'));
     return;
   }
   draft.value = formatted;
@@ -176,7 +183,7 @@ const languageOptions: { label: string; value: EditorLanguage }[] = [
   { label: 'Shell', value: 'shell' },
   { label: 'Python', value: 'python' },
   { label: 'PowerShell', value: 'powershell' },
-  { label: '纯文本', value: 'plaintext' }
+  { label: $t('page.monitoring.consul.kv.plaintext'), value: 'plaintext' }
 ];
 
 function isEditorLanguage(value: string): value is EditorLanguage {
@@ -234,7 +241,12 @@ async function saveEdit() {
   if (!connection || !target || saving.value) return;
   saving.value = true;
   try {
-    const { error } = await updateConsulKv(connection.id, target.key, draft.value);
+    const expectedIndex = !creating.value && target.modify_index > 0 ? target.modify_index : undefined;
+    const { error } = await updateConsulKv(connection.id, {
+      key: target.key,
+      value: draft.value,
+      modify_index: expectedIndex
+    });
     if (error) return;
     editing.value = false;
     if (creating.value) {
@@ -248,11 +260,11 @@ async function saveEdit() {
         flags: 0
       };
       reloadKeyFolder(target.key);
-      window.$notification?.success('Key 已创建，consul-template 会自动渲染并热加载关联服务');
+      window.$notification?.success($t('page.monitoring.consul.kv.keyCreated'));
     } else {
       const { data } = await getConsulKvValue(connection.id, target.key);
       if (data) current.value = data;
-      window.$notification?.success('已保存，consul-template 会自动渲染并热加载关联服务');
+      window.$notification?.success($t('page.monitoring.consul.kv.saved'));
     }
   } finally {
     saving.value = false;
@@ -265,12 +277,12 @@ async function deleteCurrent() {
   if (!connection || !key) return;
   try {
     await window.$messageBox?.confirm(
-      `确认删除 Key「${key}」？该操作不可恢复，依赖此配置的服务可能受影响。`,
-      '删除确认',
+      $t('page.monitoring.consul.kv.deleteConfirm', { key }),
+      $t('page.monitoring.consul.kv.deleteTitle'),
       {
         type: 'warning',
-        confirmButtonText: '删除',
-        cancelButtonText: '取消'
+        confirmButtonText: $t('common.delete'),
+        cancelButtonText: $t('common.cancel')
       }
     );
   } catch {
@@ -278,7 +290,7 @@ async function deleteCurrent() {
   }
   const { error } = await deleteConsulKv(connection.id, key);
   if (error) return;
-  window.$notification?.success('Key 已删除');
+  window.$notification?.success($t('page.monitoring.consul.kv.keyDeleted'));
   current.value = undefined;
   editing.value = false;
   reloadKeyFolder(key);
@@ -294,14 +306,14 @@ async function createKey() {
   if (!props.connection) return;
   try {
     const promptResult = (await window.$messageBox?.prompt(
-      '输入新 Key 的完整路径，如 IDC/app/config.yaml',
-      '新建 Key',
+      $t('page.monitoring.consul.kv.createPrompt'),
+      $t('page.monitoring.consul.kv.createTitle'),
       {
-        confirmButtonText: '下一步',
-        cancelButtonText: '取消',
+        confirmButtonText: $t('page.monitoring.consul.kv.nextStep'),
+        cancelButtonText: $t('common.cancel'),
         inputValue: defaultCreatePrefix(),
         inputPattern: /^[A-Za-z0-9_./-]{1,512}$/,
-        inputErrorMessage: '仅支持字母、数字与 _ - . / 字符，长度不超过 512'
+        inputErrorMessage: $t('page.monitoring.consul.kv.createPatternError')
       }
     )) as { value?: string } | undefined;
     const newKey = promptResult?.value ?? '';
@@ -334,16 +346,24 @@ function resetView() {
   treeRenderKey.value += 1;
 }
 
+function loadLinkedKey() {
+  if (props.initialKey) onNodeClick({ label: kvLabel(props.initialKey), path: props.initialKey, leaf: true });
+}
+
 watch(
   () => props.visible,
   visible => {
-    if (visible) resetView();
+    valueRequest += 1;
+    valueLoading.value = false;
+    if (!visible) return;
+    resetView();
+    loadLinkedKey();
   }
 );
 
 const displayValue = computed(() => {
   const raw = current.value?.value ?? '';
-  if (raw.length > 100_000) return `${raw.slice(0, 100_000)}\n\n…（内容过长，已截断展示）`;
+  if (raw.length > 100_000) return `${raw.slice(0, 100_000)}\n\n${$t('page.monitoring.consul.kv.truncated')}`;
   if (!raw) return '';
   try {
     return JSON.stringify(JSON.parse(raw), null, 2);
@@ -356,12 +376,19 @@ const charCount = computed(() => (editing.value ? draft.value.length : (current.
 </script>
 
 <template>
-  <ElDrawer v-model="open" :title="`KV 管理 · ${connection?.name ?? ''}`" size="72%">
+  <ElDrawer v-model="open" :title="$t('page.monitoring.consul.kv.title', { name: connection?.name ?? '' })" size="72%">
     <div class="h-full flex gap-16px">
-      <div class="w-340px flex-col-stretch shrink-0 gap-8px">
+      <div v-if="!initialKey" class="w-340px flex-col-stretch shrink-0 gap-8px">
         <div class="flex items-center gap-8px">
-          <ElInput v-model="keyword" class="min-w-0 flex-1" clearable placeholder="过滤已加载的 Key" />
-          <ElButton v-if="canEdit" type="primary" plain @click="createKey">新建</ElButton>
+          <ElInput
+            v-model="keyword"
+            class="min-w-0 flex-1"
+            clearable
+            :placeholder="$t('page.monitoring.consul.kv.filterPlaceholder')"
+          />
+          <ElButton v-if="canEdit" type="primary" plain @click="createKey">
+            {{ $t('page.monitoring.consul.kv.create') }}
+          </ElButton>
         </div>
         <ElTree
           :key="treeRenderKey"
@@ -377,12 +404,25 @@ const charCount = computed(() => (editing.value ? draft.value.length : (current.
         />
       </div>
       <div class="min-w-0 flex-col-stretch flex-1 gap-8px">
+        <ElAlert
+          v-if="initialKey"
+          :title="$t('page.monitoring.consul.kv.linkedRuleTitle', { key: initialKey })"
+          :description="$t('page.monitoring.consul.kv.linkedRuleDescription')"
+          type="info"
+          :closable="false"
+        />
         <template v-if="current">
           <div class="flex flex-wrap items-center justify-between gap-8px">
             <div class="min-w-0 flex flex-1 items-center gap-4px">
               <p class="min-w-0 truncate text-13px font-mono">{{ current.key }}</p>
-              <ElTooltip content="复制 Key 路径" placement="top" :show-after="200">
-                <ElButton link size="small" class="shrink-0" aria-label="复制 Key 路径" @click="copyKey">
+              <ElTooltip :content="$t('page.monitoring.consul.kv.copyKeyPath')" placement="top" :show-after="200">
+                <ElButton
+                  link
+                  size="small"
+                  class="shrink-0"
+                  :aria-label="$t('page.monitoring.consul.kv.copyKeyPath')"
+                  @click="copyKey"
+                >
                   <ElIcon aria-hidden="true"><icon-mdi-content-copy /></ElIcon>
                 </ElButton>
               </ElTooltip>
@@ -396,21 +436,31 @@ const charCount = computed(() => (editing.value ? draft.value.length : (current.
               </ElSelect>
             </div>
             <div v-if="!editing" class="flex flex-wrap items-center gap-8px">
-              <ElTag size="small" type="info" class="font-mono">{{ charCount }} 字符</ElTag>
-              <ElButton size="small" @click="copyValue">复制值</ElButton>
-              <ElButton v-if="canEdit" type="primary" plain size="small" @click="startEdit">编辑</ElButton>
-              <ElButton v-if="canEdit" type="danger" plain size="small" @click="deleteCurrent">删除</ElButton>
+              <ElTag size="small" type="info" class="font-mono">
+                {{ $t('page.monitoring.consul.kv.charCount', { count: charCount }) }}
+              </ElTag>
+              <ElButton size="small" @click="copyValue">{{ $t('page.monitoring.consul.kv.copyValue') }}</ElButton>
+              <ElButton v-if="canEdit" type="primary" plain size="small" @click="startEdit">
+                {{ $t('common.edit') }}
+              </ElButton>
+              <ElButton v-if="canEdit && !initialKey" type="danger" plain size="small" @click="deleteCurrent">
+                {{ $t('common.delete') }}
+              </ElButton>
             </div>
             <div v-else class="flex flex-wrap items-center gap-8px">
               <template v-if="draftJsonState !== 'none'">
-                <ElButton size="small" @click="formatDraft(2)">格式化</ElButton>
-                <ElButton size="small" @click="formatDraft(0)">压缩</ElButton>
-                <ElTag v-if="draftJsonState === 'valid'" size="small" type="success">JSON 有效</ElTag>
-                <ElTag v-else size="small" type="danger">JSON 无效</ElTag>
+                <ElButton size="small" @click="formatDraft(2)">{{ $t('page.monitoring.consul.kv.format') }}</ElButton>
+                <ElButton size="small" @click="formatDraft(0)">{{ $t('page.monitoring.consul.kv.compress') }}</ElButton>
+                <ElTag v-if="draftJsonState === 'valid'" size="small" type="success">
+                  {{ $t('page.monitoring.consul.kv.jsonValid') }}
+                </ElTag>
+                <ElTag v-else size="small" type="danger">{{ $t('page.monitoring.consul.kv.jsonInvalid') }}</ElTag>
               </template>
               <div class="flex-1"></div>
-              <ElButton size="small" @click="cancelEdit">取消</ElButton>
-              <ElButton type="primary" size="small" :loading="saving" @click="saveEdit">保存</ElButton>
+              <ElButton size="small" @click="cancelEdit">{{ $t('common.cancel') }}</ElButton>
+              <ElButton type="primary" size="small" :loading="saving" @click="saveEdit">
+                {{ $t('page.monitoring.consul.save') }}
+              </ElButton>
             </div>
           </div>
           <div class="min-h-0 flex flex-1">
@@ -419,21 +469,28 @@ const charCount = computed(() => (editing.value ? draft.value.length : (current.
               :language="editorLanguage"
               :readonly="!editing"
               height="100%"
-              :placeholder="editing ? '输入 Key 内容（支持 JSON / YAML / Shell 等）' : ''"
+              :placeholder="editing ? $t('page.monitoring.consul.kv.editorPlaceholder') : ''"
               @update:model-value="onUpdateDraft"
             />
           </div>
-          <p v-if="editing" class="text-12px text-gray-500">
-            保存即写入 Consul（PUT 覆盖原值）；consul-template 监听到变更后会自动渲染模板并热加载服务。
-          </p>
+          <p v-if="editing" class="text-12px text-gray-500">{{ $t('page.monitoring.consul.kv.saveHint') }}</p>
         </template>
         <ElAlert
           v-else-if="valueError"
-          title="KV 值读取失败，请重试或检查 Key 读取权限。"
+          :title="$t('page.monitoring.consul.kv.valueFailed')"
           type="error"
           :closable="false"
+        >
+          <ElButton v-if="initialKey" link @click="loadLinkedKey">
+            {{ $t('page.monitoring.consul.kv.reload') }}
+          </ElButton>
+        </ElAlert>
+        <ElEmpty
+          v-else-if="!valueLoading"
+          :description="
+            initialKey ? $t('page.monitoring.consul.kv.linkedEmpty') : $t('page.monitoring.consul.kv.empty')
+          "
         />
-        <ElEmpty v-else-if="!valueLoading" description="点击左侧 Key 查看值（仅支持 UTF-8 文本）" />
         <div v-if="valueLoading" v-loading="valueLoading" class="min-h-200px" />
       </div>
     </div>

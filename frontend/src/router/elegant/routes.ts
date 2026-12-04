@@ -87,98 +87,6 @@ export const generatedRoutes: GeneratedRoute[] = [
     },
     children: [
       {
-        name: 'automation_resource',
-        path: '/automation/resource',
-        component: 'view.automation_resource',
-        meta: {
-          title: 'automation_resource',
-          i18nKey: 'route.automation_resource'
-        },
-        children: [
-          {
-            name: 'automation_resources_api',
-            path: '/automation/resources/api',
-            component: 'view.automation_resources_api',
-            meta: {
-              title: 'automation_resources_api',
-              i18nKey: 'route.automation_resources_api'
-            }
-          },
-          {
-            name: 'automation_resources_gateway',
-            path: '/automation/resources/gateway',
-            component: 'view.automation_resources_gateway',
-            meta: {
-              title: 'automation_resources_gateway',
-              i18nKey: 'route.automation_resources_gateway'
-            }
-          },
-          {
-            name: 'automation_resources_git',
-            path: '/automation/resources/git',
-            component: 'view.automation_resources_git',
-            meta: {
-              title: 'automation_resources_git',
-              i18nKey: 'route.automation_resources_git'
-            }
-          },
-          {
-            name: 'automation_resources_jenkins',
-            path: '/automation/resources/jenkins',
-            component: 'view.automation_resources_jenkins',
-            meta: {
-              title: 'automation_resources_jenkins',
-              i18nKey: 'route.automation_resources_jenkins'
-            }
-          },
-          {
-            name: 'automation_resources_module',
-            path: '/automation/resources/module',
-            component: 'view.automation_resources_module',
-            meta: {
-              title: 'automation_resources_module',
-              i18nKey: 'route.automation_resources_module'
-            }
-          },
-          {
-            name: 'automation_resources_notification',
-            path: '/automation/resources/notification',
-            component: 'view.automation_resources_notification',
-            meta: {
-              title: 'automation_resources_notification',
-              i18nKey: 'route.automation_resources_notification'
-            }
-          },
-          {
-            name: 'automation_resources_playbook',
-            path: '/automation/resources/playbook',
-            component: 'view.automation_resources_playbook',
-            meta: {
-              title: 'automation_resources_playbook',
-              i18nKey: 'route.automation_resources_playbook'
-            }
-          },
-          {
-            name: 'automation_resources_provisioning',
-            path: '/automation/resources/provisioning',
-            component: 'view.automation_resources_provisioning',
-            meta: {
-              title: 'automation_resources_provisioning',
-              i18nKey: 'route.automation_resources_provisioning'
-            }
-          },
-          {
-            name: 'automation_resources_script',
-            path: '/automation/resources/script',
-            component: 'view.automation_resources_script',
-            meta: {
-              title: 'automation_resources_script',
-              i18nKey: 'route.automation_resources_script'
-            }
-          }
-        ]
-      },
-      {
         name: 'automation_resources',
         path: '/automation/resources',
         meta: {
@@ -299,15 +207,6 @@ export const generatedRoutes: GeneratedRoute[] = [
         }
       },
       {
-        name: 'cmdb_group',
-        path: '/cmdb/group',
-        component: 'view.cmdb_group',
-        meta: {
-          title: 'cmdb_group',
-          i18nKey: 'route.cmdb_group'
-        }
-      },
-      {
         name: 'cmdb_host',
         path: '/cmdb/host',
         component: 'view.cmdb_host',
@@ -317,21 +216,68 @@ export const generatedRoutes: GeneratedRoute[] = [
         }
       },
       {
-        name: 'cmdb_resource',
-        path: '/cmdb/resource',
-        component: 'view.cmdb_resource',
-        meta: {
-          title: 'cmdb_resource',
-          i18nKey: 'route.cmdb_resource'
-        }
-      },
-      {
         name: 'cmdb_source',
         path: '/cmdb/source',
         component: 'view.cmdb_source',
         meta: {
           title: 'cmdb_source',
           i18nKey: 'route.cmdb_source'
+        }
+      }
+    ]
+  },
+  {
+    name: 'game-ops',
+    path: '/game-ops',
+    component: 'layout.base',
+    meta: {
+      title: 'game-ops',
+      i18nKey: 'route.game-ops'
+    },
+    children: [
+      {
+        name: 'game-ops_capability',
+        path: '/game-ops/capability',
+        component: 'view.game-ops_capability',
+        meta: {
+          title: 'game-ops_capability',
+          i18nKey: 'route.game-ops_capability'
+        }
+      },
+      {
+        name: 'game-ops_config-templates',
+        path: '/game-ops/config-templates',
+        component: 'view.game-ops_config-templates',
+        meta: {
+          title: 'game-ops_config-templates',
+          i18nKey: 'route.game-ops_config-templates'
+        }
+      },
+      {
+        name: 'game-ops_merge',
+        path: '/game-ops/merge',
+        component: 'view.game-ops_merge',
+        meta: {
+          title: 'game-ops_merge',
+          i18nKey: 'route.game-ops_merge'
+        }
+      },
+      {
+        name: 'game-ops_overview',
+        path: '/game-ops/overview',
+        component: 'view.game-ops_overview',
+        meta: {
+          title: 'game-ops_overview',
+          i18nKey: 'route.game-ops_overview'
+        }
+      },
+      {
+        name: 'game-ops_zones',
+        path: '/game-ops/zones',
+        component: 'view.game-ops_zones',
+        meta: {
+          title: 'game-ops_zones',
+          i18nKey: 'route.game-ops_zones'
         }
       }
     ]
@@ -500,21 +446,21 @@ export const generatedRoutes: GeneratedRoute[] = [
         }
       },
       {
-        name: 'monitoring_integrations',
-        path: '/monitoring/integrations',
-        component: 'view.monitoring_integrations',
-        meta: {
-          title: 'monitoring_integrations',
-          i18nKey: 'route.monitoring_integrations'
-        }
-      },
-      {
         name: 'monitoring_policies',
         path: '/monitoring/policies',
         component: 'view.monitoring_policies',
         meta: {
           title: 'monitoring_policies',
           i18nKey: 'route.monitoring_policies'
+        }
+      },
+      {
+        name: 'monitoring_rules',
+        path: '/monitoring/rules',
+        component: 'view.monitoring_rules',
+        meta: {
+          title: 'monitoring_rules',
+          i18nKey: 'route.monitoring_rules'
         }
       },
       {
@@ -917,15 +863,6 @@ export const generatedRoutes: GeneratedRoute[] = [
         }
       },
       {
-        name: 'task_provisioning-operations',
-        path: '/task/provisioning-operations',
-        component: 'view.task_provisioning-operations',
-        meta: {
-          title: 'task_provisioning-operations',
-          i18nKey: 'route.task_provisioning-operations'
-        }
-      },
-      {
         name: 'task_run',
         path: '/task/run',
         component: 'view.task_run',
@@ -969,15 +906,6 @@ export const generatedRoutes: GeneratedRoute[] = [
         meta: {
           title: 'task_templates',
           i18nKey: 'route.task_templates'
-        }
-      },
-      {
-        name: 'task_worker-pool',
-        path: '/task/worker-pool',
-        component: 'view.task_worker-pool',
-        meta: {
-          title: 'task_worker-pool',
-          i18nKey: 'route.task_worker-pool'
         }
       }
     ]

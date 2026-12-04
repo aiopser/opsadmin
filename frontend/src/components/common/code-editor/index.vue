@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { Codemirror } from 'vue-codemirror';
 import { basicSetup } from 'codemirror';
 import { StreamLanguage } from '@codemirror/language';
@@ -9,6 +9,7 @@ import { javascript } from '@codemirror/legacy-modes/mode/javascript';
 import { python } from '@codemirror/lang-python';
 import { yaml } from '@codemirror/lang-yaml';
 import type { Extension } from '@codemirror/state';
+import type { EditorView } from '@codemirror/view';
 
 defineOptions({ name: 'CodeEditor' });
 
@@ -36,6 +37,8 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void;
 }>();
 
+const editorView = ref<EditorView | null>(null);
+
 const languageExtensions: Record<CodeLanguage, Extension[]> = {
   shell: [StreamLanguage.define(shell)],
   python: [python()],
@@ -51,6 +54,29 @@ const extensions = computed(() => [basicSetup, ...languageExtensions[props.langu
 function onUpdate(value: string) {
   emit('update:modelValue', value);
 }
+
+function onReady(payload: { view: EditorView }) {
+  editorView.value = payload.view;
+}
+
+/** 在当前光标位置插入文本（用于模板变量等场景） */
+function insertText(text: string) {
+  const view = editorView.value;
+  if (!view || props.readonly) {
+    emit('update:modelValue', `${props.modelValue}${text}`);
+    return;
+  }
+
+  const { from, to } = view.state.selection.main;
+  view.dispatch({
+    changes: { from, to, insert: text },
+    selection: { anchor: from + text.length }
+  });
+  view.focus();
+  emit('update:modelValue', view.state.doc.toString());
+}
+
+defineExpose({ insertText });
 </script>
 
 <template>
@@ -61,6 +87,7 @@ function onUpdate(value: string) {
       :disabled="readonly"
       :placeholder="placeholder"
       class="code-editor"
+      @ready="onReady"
       @update:model-value="onUpdate"
     />
   </div>

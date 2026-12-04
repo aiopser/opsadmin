@@ -45,7 +45,9 @@ function confirm() {
       <ElAlert v-if="note" type="warning" :title="note" :closable="false" show-icon />
       <ElAlert type="info" :closable="false" show-icon>
         <template #title>
-          {{ preview.workflowName }} · {{ preview.targetCount }} 台目标主机 · {{ preview.steps.length }} 个执行步骤
+          {{ preview.workflowName }} ·
+          <span v-if="preview.zoneTargets">{{ preview.zoneTargets.zones.length }} 个区服 ·</span>
+          {{ preview.targetCount }} 台目标主机 · {{ preview.steps.length }} 个执行步骤
         </template>
       </ElAlert>
       <div>
@@ -56,11 +58,21 @@ function confirm() {
           <ElTableColumn label="主机策略" width="160" align="center">
             <template #default="{ row }">{{ policySourceLabels[row.hostPolicySource] || '—' }}</template>
           </ElTableColumn>
-          <ElTableColumn label="目标范围" width="160">
+          <ElTableColumn label="目标范围" width="160" show-overflow-tooltip>
             <template #default="{ row }">
-              {{ row.targetScope === 'all' ? '继承本次任务目标' : '无需主机' }}
+              <span v-if="preview.zoneTargets?.stepZoneIds[row.key]">
+                {{ preview.zoneTargets.stepZoneIds[row.key].join('、') }}
+              </span>
+              <span v-else>{{ row.targetScope === 'all' ? '继承本次任务目标' : '无需主机' }}</span>
             </template>
           </ElTableColumn>
+        </ElTable>
+      </div>
+      <div v-if="preview.zoneTargets">
+        <div class="mb-8px font-500">目标区服 · {{ preview.zoneTargets.projectCode }}</div>
+        <ElTable :data="preview.zoneTargets.zones" border class="w-full" max-height="180">
+          <ElTableColumn prop="id" label="区服 ID" min-width="120" show-overflow-tooltip />
+          <ElTableColumn prop="name" label="区服名称" min-width="160" show-overflow-tooltip />
         </ElTable>
       </div>
       <div v-if="preview.contentSummary?.length">

@@ -10,6 +10,7 @@ import {
   testConsulConnection
 } from '@/service/api/monitoring';
 import { useAuth } from '@/hooks/business/auth';
+import { $t } from '@/locales';
 import CatalogDrawer from './modules/catalog-drawer.vue';
 import KvDrawer from './modules/kv-drawer.vue';
 
@@ -30,7 +31,23 @@ const visibleRows = computed(() =>
   rows.value.filter(row => `${row.name} ${row.endpoint}`.toLowerCase().includes(query.value.toLowerCase()))
 );
 const page = ref(1);
-const pagedRows = computed(() => visibleRows.value.slice((page.value - 1) * 20, page.value * 20));
+const pageSize = ref(20);
+const pagedRows = computed(() =>
+  visibleRows.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value)
+);
+
+const columnChecks = ref<UI.TableColumnCheck[]>([
+  { prop: 'name', label: $t('page.monitoring.consul.name'), checked: true, visible: true },
+  { prop: 'endpoint', label: $t('page.monitoring.consul.endpoint'), checked: true, visible: true },
+  { prop: 'datacenter', label: 'Datacenter', checked: true, visible: true },
+  { prop: 'token', label: 'Token', checked: true, visible: true },
+  { prop: 'status', label: $t('page.monitoring.consul.status'), checked: true, visible: true },
+  { prop: 'operate', label: $t('common.operate'), checked: true, visible: true }
+]);
+
+function isColumnVisible(prop: string) {
+  return columnChecks.value.some(column => column.prop === prop && column.checked);
+}
 const editor = ref(false);
 const editingId = ref<number>();
 const saving = ref(false);
@@ -38,8 +55,8 @@ const formRef = shallowRef<FormInstance>();
 const form = ref<ConsulConnectionInput>(emptyForm());
 const tokenSaved = ref(false);
 const rules = {
-  name: [{ required: true, message: '请输入连接名称', trigger: 'blur' }],
-  endpoint: [{ required: true, message: '请输入 Consul Agent 地址', trigger: 'blur' }]
+  name: [{ required: true, message: $t('page.monitoring.consul.form.nameRequired'), trigger: 'blur' }],
+  endpoint: [{ required: true, message: $t('page.monitoring.consul.form.endpointRequired'), trigger: 'blur' }]
 };
 const testingId = ref<number>();
 const servicesVisible = ref(false);
@@ -77,6 +94,9 @@ function reset() {
   keyword.value = '';
   search();
 }
+function handleSizeChange() {
+  page.value = 1;
+}
 function add() {
   editingId.value = undefined;
   tokenSaved.value = false;
@@ -103,7 +123,7 @@ async function save() {
     const { error } = await saveConsulConnection(editingId.value, form.value);
     if (!error) {
       editor.value = false;
-      window.$notification?.success('保存成功');
+      window.$notification?.success($t('page.monitoring.consul.saveSuccess'));
       await load();
     }
   } finally {
@@ -119,7 +139,12 @@ async function test(row: ConsulConnection) {
   try {
     const { data, error } = await testConsulConnection(row.id);
     if (!error && data)
-      window.$notification?.success(`连接成功：${data.agent || 'Agent'} · ${data.datacenter || '默认 Datacenter'}`);
+      window.$notification?.success(
+        $t('page.monitoring.consul.testSuccess', {
+          agent: data.agent || $t('page.monitoring.consul.defaultAgent'),
+          datacenter: data.datacenter || $t('page.monitoring.consul.defaultDatacenterName')
+        })
+      );
   } finally {
     testingId.value = undefined;
   }
@@ -141,17 +166,15 @@ async function viewServices(row: ConsulConnection) {
     if (sequence === serviceSequence) servicesLoading.value = false;
   }
 }
+const healthTextMap: Record<string, string> = {
+  passing: $t('page.monitoring.consul.health.passing'),
+  warning: $t('page.monitoring.consul.health.warning'),
+  critical: $t('page.monitoring.consul.health.critical'),
+  unknown: $t('page.monitoring.consul.health.unknown')
+};
+
 function healthText(value: string) {
-  return (
-    (
-      {
-        passing: '正常',
-        warning: '警告',
-        critical: '异常',
-        unknown: '无检查结果'
-      } as Record<string, string>
-    )[value] || '未知'
-  );
+  return healthTextMap[value] || $t('page.monitoring.consul.health.unrecognized');
 }
 function showDetail(row: ConsulService) {
   detail.value = JSON.stringify({ tags: row.tags, meta: row.meta }, null, 2);
@@ -177,90 +200,152 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="flex-col-stretch gap-16px">
-    <SearchPanel @search="search" @reset="reset">
+  <div class="min-h-500px flex-col-stretch gap-16px overflow-hidden lt-sm:overflow-auto">
+    <SearchPanel @reset="reset" @search="search">
       <ElForm label-width="80px" @submit.prevent="search">
-        <ElFormItem label="关键词">
-          <ElInput v-model="keyword" clearable placeholder="连接名称 / 地址" @keyup.enter="search" />
+        <ElFormItem :label="$t('page.monitoring.consul.keyword')">
+          <ElInput
+            v-model="keyword"
+            clearable
+            :placeholder="$t('page.monitoring.consul.keywordPlaceholder')"
+            @keyup.enter="search"
+          />
         </ElFormItem>
       </ElForm>
     </SearchPanel>
-    <ElCard class="card-wrapper">
+    <ElCard class="card-wrapper sm:flex-1-hidden">
       <template #header>
-        <div class="flex items-center justify-between gap-12px">
-          <span>Consul 连接</span>
-          <div class="flex gap-8px">
-            <ElButton v-if="hasAuth('consul.connection:create')" type="primary" @click="add">新增连接</ElButton>
-            <ElButton :loading="loading" @click="load">刷新</ElButton>
-          </div>
+        <div class="flex items-center justify-between">
+          <p>{{ $t('page.monitoring.consul.title') }}</p>
+          <TableHeaderOperation
+            v-model:columns="columnChecks"
+            :loading="loading"
+            :show-add="hasAuth('consul.connection:create')"
+            :show-batch-delete="false"
+            @add="add"
+            @refresh="load"
+          />
         </div>
       </template>
-      <ElTable v-loading="loading" :data="pagedRows" border>
-        <ElTableColumn prop="name" label="名称" min-width="140" align="center" show-overflow-tooltip />
-        <ElTableColumn prop="endpoint" label="Agent 地址" min-width="220" align="center" show-overflow-tooltip />
-        <ElTableColumn prop="datacenter" label="Datacenter" min-width="120" align="center">
-          <template #default="{ row }">{{ row.datacenter || '默认' }}</template>
-        </ElTableColumn>
-        <ElTableColumn label="Token" width="100" align="center">
-          <template #default="{ row }">{{ row.has_token ? '已配置' : '未配置' }}</template>
-        </ElTableColumn>
-        <ElTableColumn label="状态" width="90" align="center">
-          <template #default="{ row }">
-            <ElTag :type="row.is_active ? 'success' : 'info'">{{ row.is_active ? '启用' : '停用' }}</ElTag>
+      <div class="h-[calc(100%-52px)]">
+        <ElTable v-loading="loading" height="100%" border class="sm:h-full" :data="pagedRows">
+          <ElTableColumn
+            v-if="isColumnVisible('name')"
+            prop="name"
+            :label="$t('page.monitoring.consul.name')"
+            min-width="140"
+            align="center"
+            show-overflow-tooltip
+          />
+          <ElTableColumn
+            v-if="isColumnVisible('endpoint')"
+            prop="endpoint"
+            :label="$t('page.monitoring.consul.endpoint')"
+            min-width="220"
+            align="center"
+            show-overflow-tooltip
+          />
+          <ElTableColumn
+            v-if="isColumnVisible('datacenter')"
+            prop="datacenter"
+            label="Datacenter"
+            min-width="120"
+            align="center"
+          >
+            <template #default="{ row }">
+              {{ row.datacenter || $t('page.monitoring.consul.defaultDatacenter') }}
+            </template>
+          </ElTableColumn>
+          <ElTableColumn v-if="isColumnVisible('token')" label="Token" width="100" align="center">
+            <template #default="{ row }">
+              {{
+                row.has_token
+                  ? $t('page.monitoring.consul.tokenConfigured')
+                  : $t('page.monitoring.consul.tokenNotConfigured')
+              }}
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            v-if="isColumnVisible('status')"
+            :label="$t('page.monitoring.consul.status')"
+            width="90"
+            align="center"
+          >
+            <template #default="{ row }">
+              <ElTag :type="row.is_active ? 'success' : 'info'">
+                {{ row.is_active ? $t('page.monitoring.consul.enabled') : $t('page.monitoring.consul.disabled') }}
+              </ElTag>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            v-if="isColumnVisible('operate')"
+            :label="$t('common.operate')"
+            width="430"
+            align="center"
+            fixed="right"
+          >
+            <template #default="{ row }">
+              <ElButton
+                v-if="hasAuth('consul.connection:test')"
+                link
+                type="primary"
+                :disabled="!row.is_active || testingId !== undefined"
+                :loading="testingId === row.id"
+                @click="test(row)"
+              >
+                {{ $t('page.monitoring.consul.test') }}
+              </ElButton>
+              <ElButton link type="primary" :disabled="!row.is_active" @click="viewServices(row)">
+                Agent Services
+              </ElButton>
+              <ElButton link type="primary" :disabled="!row.is_active" @click="viewCatalog(row)">Catalog</ElButton>
+              <ElButton
+                v-if="hasAuth('consul.connection:kv')"
+                link
+                type="primary"
+                :disabled="!row.is_active"
+                @click="viewKv(row)"
+              >
+                KV
+              </ElButton>
+              <ElButton v-if="hasAuth('consul.connection:update')" link type="primary" @click="edit(row)">
+                {{ $t('common.edit') }}
+              </ElButton>
+              <ElPopconfirm
+                v-if="hasAuth('consul.connection:delete')"
+                :title="$t('page.monitoring.consul.deleteConfirm')"
+                @confirm="remove(row)"
+              >
+                <template #reference>
+                  <ElButton link type="danger">{{ $t('common.delete') }}</ElButton>
+                </template>
+              </ElPopconfirm>
+            </template>
+          </ElTableColumn>
+          <template #empty>
+            <ElEmpty :description="$t('page.monitoring.consul.empty')">
+              <ElButton v-if="hasAuth('consul.connection:create')" @click="add">
+                {{ $t('page.monitoring.consul.addConnection') }}
+              </ElButton>
+            </ElEmpty>
           </template>
-        </ElTableColumn>
-        <ElTableColumn label="操作" width="430" align="center" fixed="right">
-          <template #default="{ row }">
-            <ElButton
-              v-if="hasAuth('consul.connection:test')"
-              link
-              type="primary"
-              :disabled="!row.is_active || testingId !== undefined"
-              :loading="testingId === row.id"
-              @click="test(row)"
-            >
-              测试
-            </ElButton>
-            <ElButton link type="primary" :disabled="!row.is_active" @click="viewServices(row)">
-              Agent Services
-            </ElButton>
-            <ElButton link type="primary" :disabled="!row.is_active" @click="viewCatalog(row)">Catalog</ElButton>
-            <ElButton
-              v-if="hasAuth('consul.connection:kv')"
-              link
-              type="primary"
-              :disabled="!row.is_active"
-              @click="viewKv(row)"
-            >
-              KV
-            </ElButton>
-            <ElButton v-if="hasAuth('consul.connection:update')" link type="primary" @click="edit(row)">编辑</ElButton>
-            <ElPopconfirm
-              v-if="hasAuth('consul.connection:delete')"
-              title="确认删除该连接？有关联目标时无法删除。"
-              @confirm="remove(row)"
-            >
-              <template #reference><ElButton link type="danger">删除</ElButton></template>
-            </ElPopconfirm>
-          </template>
-        </ElTableColumn>
-        <template #empty>
-          <ElEmpty description="暂无 Consul 连接">
-            <ElButton v-if="hasAuth('consul.connection:create')" @click="add">新增连接</ElButton>
-          </ElEmpty>
-        </template>
-      </ElTable>
-      <ElPagination
-        v-model:current-page="page"
-        class="mt-16px justify-end"
-        :page-size="20"
-        :total="visibleRows.length"
-        layout="total, prev, pager, next"
-      />
+        </ElTable>
+      </div>
+      <div class="mt-20px flex justify-end">
+        <ElPagination
+          v-if="visibleRows.length"
+          v-model:current-page="page"
+          v-model:page-size="pageSize"
+          :total="visibleRows.length"
+          :page-sizes="[10, 20, 50, 100]"
+          layout="total,prev,pager,next,sizes"
+          @size-change="handleSizeChange"
+        />
+      </div>
     </ElCard>
     <ElDrawer
       v-model="editor"
-      :title="editingId ? '编辑 Consul 连接' : '新增 Consul 连接'"
+      :title="editingId ? $t('page.monitoring.consul.editTitle') : $t('page.monitoring.consul.addTitle')"
       size="560px"
       :close-on-click-modal="false"
       @closed="closeEditor"
@@ -276,41 +361,40 @@ onUnmounted(() => {
         <ElFormItem prop="name">
           <template #label>
             <FormLabelHelp
-              label="连接名称"
-              :help="['用于区分环境或集群，建议使用「环境-用途」命名，如 prod-monitoring。']"
+              :label="$t('page.monitoring.consul.form.name')"
+              :help="[$t('page.monitoring.consul.form.nameHelp')]"
             />
           </template>
-          <ElInput v-model="form.name" maxlength="128" placeholder="如 prod-monitoring" />
+          <ElInput
+            v-model="form.name"
+            maxlength="128"
+            :placeholder="$t('page.monitoring.consul.form.namePlaceholder')"
+          />
         </ElFormItem>
         <ElFormItem prop="endpoint">
           <template #label>
             <FormLabelHelp
-              label="Agent 地址"
-              :help="[
-                'Agent 的 HTTP API 地址，如 http://10.0.0.10:8500。',
-                '服务注册、注销与 KV、Catalog 操作均通过该地址，请保持稳定。'
-              ]"
+              :label="$t('page.monitoring.consul.endpoint')"
+              :help="[$t('page.monitoring.consul.form.endpointHelp1'), $t('page.monitoring.consul.form.endpointHelp2')]"
             />
           </template>
           <ElInput v-model="form.endpoint" placeholder="http://consul.example.com:8500" maxlength="512" />
         </ElFormItem>
         <ElFormItem>
           <template #label>
-            <FormLabelHelp
-              label="Datacenter"
-              :help="['留空使用 Agent 的默认 Datacenter；跨 Datacenter 的 Catalog 浏览仍受 Agent 权限限制。']"
-            />
+            <FormLabelHelp label="Datacenter" :help="[$t('page.monitoring.consul.form.datacenterHelp')]" />
           </template>
-          <ElInput v-model="form.datacenter" placeholder="留空使用默认 Datacenter" maxlength="128" />
+          <ElInput
+            v-model="form.datacenter"
+            :placeholder="$t('page.monitoring.consul.form.datacenterPlaceholder')"
+            maxlength="128"
+          />
         </ElFormItem>
         <ElFormItem>
           <template #label>
             <FormLabelHelp
               label="ACL Token"
-              :help="[
-                'Token 加密保存且不回显，编辑时留空表示保留原 Token。',
-                '建议授予 Agent 注册、Catalog 读取与 KV 读写的所需权限。'
-              ]"
+              :help="[$t('page.monitoring.consul.form.tokenHelp1'), $t('page.monitoring.consul.form.tokenHelp2')]"
             />
           </template>
           <ElInput
@@ -318,37 +402,45 @@ onUnmounted(() => {
             type="password"
             show-password
             autocomplete="new-password"
-            :placeholder="tokenSaved ? '已配置，留空保留原 Token' : '未启用 ACL 时可留空'"
+            :placeholder="
+              tokenSaved
+                ? $t('page.monitoring.consul.form.tokenPlaceholderSaved')
+                : $t('page.monitoring.consul.form.tokenPlaceholderEmpty')
+            "
           />
         </ElFormItem>
         <ElFormItem>
           <template #label>
             <FormLabelHelp
-              label="状态"
-              :help="['停用后不再参与自动同步与纳管策略，已注册到 Agent 的实例不会自动注销。']"
+              :label="$t('page.monitoring.consul.status')"
+              :help="[$t('page.monitoring.consul.form.statusHelp')]"
             />
           </template>
           <ElRadioGroup v-model="form.is_active">
-            <ElRadio :value="true">启用</ElRadio>
-            <ElRadio :value="false">停用</ElRadio>
+            <ElRadio :value="true">{{ $t('page.monitoring.consul.enabled') }}</ElRadio>
+            <ElRadio :value="false">{{ $t('page.monitoring.consul.disabled') }}</ElRadio>
           </ElRadioGroup>
         </ElFormItem>
-        <ElFormItem label="备注">
+        <ElFormItem :label="$t('page.monitoring.consul.form.remark')">
           <ElInput v-model="form.description" type="textarea" :rows="3" maxlength="512" />
         </ElFormItem>
       </ElForm>
       <template #footer>
-        <ElButton :disabled="saving" @click="closeEditor">取消</ElButton>
-        <ElButton type="primary" :loading="saving" @click="save">保存</ElButton>
+        <ElButton :disabled="saving" @click="closeEditor">{{ $t('common.cancel') }}</ElButton>
+        <ElButton type="primary" :loading="saving" @click="save">{{ $t('page.monitoring.consul.save') }}</ElButton>
       </template>
     </ElDrawer>
-    <ElDrawer v-model="servicesVisible" :title="`Agent Services · ${selectedName}`" size="80%">
+    <ElDrawer
+      v-model="servicesVisible"
+      :title="$t('page.monitoring.consul.services.title', { name: selectedName })"
+      size="80%"
+    >
       <p class="mb-16px text-12px text-[var(--el-text-color-secondary)]">
-        Agent 注册的服务，每个 instance 一行；外部实例只读，平台纳管实例请在监控目标中操作。
+        {{ $t('page.monitoring.consul.services.description') }}
       </p>
       <ElAlert
         v-if="serviceError"
-        title="Services 读取失败，请检查连接后重新打开；未将失败视为空清单。"
+        :title="$t('page.monitoring.consul.services.loadFailed')"
         type="error"
         :closable="false"
         class="mb-16px"
@@ -356,24 +448,38 @@ onUnmounted(() => {
       <ElTable v-loading="servicesLoading" :data="services" border>
         <ElTableColumn prop="name" label="Services" min-width="130" align="center" show-overflow-tooltip />
         <ElTableColumn prop="id" label="Instance ID" min-width="180" align="center" show-overflow-tooltip />
-        <ElTableColumn prop="address" label="地址" min-width="140" align="center" show-overflow-tooltip />
-        <ElTableColumn prop="port" label="端口" width="80" align="center" />
+        <ElTableColumn
+          prop="address"
+          :label="$t('page.monitoring.consul.address')"
+          min-width="140"
+          align="center"
+          show-overflow-tooltip
+        />
+        <ElTableColumn prop="port" :label="$t('page.monitoring.consul.port')" width="80" align="center" />
         <ElTableColumn label="Health" width="130" align="center">
           <template #default="{ row }">{{ healthText(row.health) }}</template>
         </ElTableColumn>
-        <ElTableColumn label="管理方式" width="110" align="center">
-          <template #default="{ row }">{{ row.managed ? '平台纳管' : '外部实例' }}</template>
-        </ElTableColumn>
-        <ElTableColumn label="操作" width="100" align="center">
+        <ElTableColumn :label="$t('page.monitoring.consul.services.manageMode')" width="110" align="center">
           <template #default="{ row }">
-            <ElButton link type="primary" @click="showDetail(row)">标签与 Meta</ElButton>
+            {{
+              row.managed
+                ? $t('page.monitoring.consul.services.managed')
+                : $t('page.monitoring.consul.services.external')
+            }}
+          </template>
+        </ElTableColumn>
+        <ElTableColumn :label="$t('common.operate')" width="100" align="center">
+          <template #default="{ row }">
+            <ElButton link type="primary" @click="showDetail(row)">
+              {{ $t('page.monitoring.consul.tagsAndMeta') }}
+            </ElButton>
           </template>
         </ElTableColumn>
       </ElTable>
     </ElDrawer>
     <CatalogDrawer v-model:visible="catalogVisible" :connection="catalogConnection" />
     <KvDrawer v-model:visible="kvVisible" :connection="kvConnection" />
-    <ElDialog v-model="detailVisible" title="标签与 Meta" width="640px">
+    <ElDialog v-model="detailVisible" :title="$t('page.monitoring.consul.tagsAndMeta')" width="640px">
       <ElInput :model-value="detail" type="textarea" :rows="15" readonly />
     </ElDialog>
   </div>

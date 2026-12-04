@@ -47,7 +47,6 @@ LIST_CALLS = {
     "getMonitoringRecords": "page",
     "getEnrollmentPolicies": "page",
     "getEnrollmentRuns": "page",
-    "fetchJumpServers": "array",
     "getSecuritySubscriptions": "array",
     "getSecurityAdvisories": "page",
     "getSecurityCollections": "page",
@@ -65,7 +64,6 @@ def wire_actor(db, django_user_model):
         EnrollmentPolicy,
         EnrollmentRun,
     )
-    from apps.integrations.models import JumpServerConnection
     from apps.security.models import (
         SecuritySubscription,
         SecurityAdvisory,
@@ -103,13 +101,6 @@ def wire_actor(db, django_user_model):
     )
     EnrollmentRun.objects.create(
         policy=policy, policy_name="example", actor=actor, plan_digest="synthetic"
-    )
-    JumpServerConnection.objects.create(
-        name="example",
-        endpoint="https://jms.example.invalid",
-        key_id="synthetic",
-        node_id="00000000-0000-0000-0000-000000000001",
-        secret_encrypted="synthetic",
     )
     sub = SecuritySubscription.objects.create(name="example", actor=actor)
     SecurityCollection.objects.create(subscription=sub, actor=actor)
@@ -165,9 +156,6 @@ def test_frontend_list_envelope_matches_actual_api_response(contract, wire_actor
             "token_encrypted",
             "credentials_encrypted",
         }.intersection(row)
-    if contract["name"] == "fetchJumpServers":
-        assert records[0]["has_secret"] is True
     if contract["name"] == "getConsulTemplates":
         assert len(records[0]["revision"]) == 64
         assert records[0]["last_deploy_run"] is None
-

@@ -759,6 +759,20 @@ class ScheduledJobSerializer(DefinitionInputsSerializerMixin, StandardModelSeria
             raise serializers.ValidationError("目标主机 ID 必须是整数") from exc
 
 
+class TaskTicketZoneTargetsSerializer(serializers.Serializer):
+    projectCode = serializers.CharField(max_length=128)
+    zoneIds = serializers.ListField(
+        child=serializers.CharField(max_length=128), allow_empty=False
+    )
+    stepZoneIds = serializers.DictField(
+        child=serializers.ListField(child=serializers.CharField(max_length=128)),
+        required=False,
+    )
+
+    def to_representation(self, instance):
+        return super().to_representation(instance) if instance else None
+
+
 class WorkflowTaskTicketSerializer(
     DefinitionInputsSerializerMixin, StandardModelSerializer
 ):
@@ -800,6 +814,9 @@ class WorkflowTaskTicketSerializer(
         source="gateway_id", required=False, allow_null=True
     )
     inputVars = serializers.JSONField(source="input_vars", required=False, default=dict)
+    zoneTargets = TaskTicketZoneTargetsSerializer(
+        source="zone_targets", required=False, allow_null=True
+    )
     forks = serializers.IntegerField(
         required=False, min_value=1, max_value=100, default=None, allow_null=True
     )
@@ -870,6 +887,7 @@ class WorkflowTaskTicketSerializer(
             "workflowName",
             "workflowVersion",
             "inputVars",
+            "zoneTargets",
             "hostIds",
             "groupIds",
             "tagIds",
@@ -923,7 +941,28 @@ class WorkflowTaskTicketSerializer(
         attrs.pop("workflow_version_id", None)
         attrs["workflow_version"] = workflow_version
         self.protected_inputs(attrs, workflow_version)
-        targets = _validate_definition_selector(self, attrs)
+        from apps.game_ops.task_targets import resolve_ticket_zones, uses_zone_targets
+
+        selection = attrs.get(
+            "zone_targets", getattr(self.instance, "zone_targets", {})
+        )
+        attrs["zone_targets"] = selection or {}
+        if uses_zone_targets(workflow_version):
+            if not selection:
+                raise serializers.ValidationError({"zoneTargets": "请选择游戏项目和目标区服"})
+            if any(
+                attrs.get(field, getattr(self.instance, field, []))
+                for field in ("host_ids", "group_ids", "tag_ids")
+            ):
+                raise serializers.ValidationError({"zoneTargets": "区服目标不能与主机筛选条件同时使用"})
+            actor = self.context["request"].user
+            resolved = resolve_ticket_zones(workflow_version, selection, actor)
+            zone_host_ids = sorted({zone["hostId"] for zone in resolved["zones"]})
+            targets = resolve_targets(actor=actor, host_ids=zone_host_ids, group_ids=[])
+        elif selection:
+            raise serializers.ValidationError({"zoneTargets": "当前流程版本不支持区服目标"})
+        else:
+            targets = _validate_definition_selector(self, attrs)
         worker_pool_id = attrs.get("worker_pool_id")
         if worker_pool_id is not None:
             try:

@@ -96,6 +96,12 @@ function transformElegantRouteToVueRoute(
   try {
     if (component) {
       if (isSingleLevelRoute(route)) {
+        // 单级路由必须由 `layout.xxx$view.xxx` 形式组成，否则是后端残留的畸形数据
+        // （如重复的目录节点 Cmdb/Ops/Task/Audit），静默跳过避免污染控制台
+        if (!component.includes(FIRST_LEVEL_ROUTE_COMPONENT_SPLIT)) {
+          return [];
+        }
+
         const { layout, view } = getSingleLevelRouteComponent(component);
 
         const singleLevelRoute: RouteRecordRaw = {
@@ -185,7 +191,6 @@ const routeMap: RouteMap = {
   "audit_login": "/audit/login",
   "audit_operation": "/audit/operation",
   "automation": "/automation",
-  "automation_resource": "/automation/resource",
   "automation_resources": "/automation/resources",
   "automation_resources_api": "/automation/resources/api",
   "automation_resources_gateway": "/automation/resources/gateway",
@@ -199,10 +204,14 @@ const routeMap: RouteMap = {
   "cmdb": "/cmdb",
   "cmdb_credential": "/cmdb/credential",
   "cmdb_execution": "/cmdb/execution",
-  "cmdb_group": "/cmdb/group",
   "cmdb_host": "/cmdb/host",
-  "cmdb_resource": "/cmdb/resource",
   "cmdb_source": "/cmdb/source",
+  "game-ops": "/game-ops",
+  "game-ops_capability": "/game-ops/capability",
+  "game-ops_config-templates": "/game-ops/config-templates",
+  "game-ops_merge": "/game-ops/merge",
+  "game-ops_overview": "/game-ops/overview",
+  "game-ops_zones": "/game-ops/zones",
   "home": "/home",
   "iframe-page": "/iframe-page/:url",
   "login": "/login/:module(pwd-login|reset-pwd)?",
@@ -218,8 +227,8 @@ const routeMap: RouteMap = {
   "monitoring": "/monitoring",
   "monitoring_consul": "/monitoring/consul",
   "monitoring_consul-template": "/monitoring/consul-template",
-  "monitoring_integrations": "/monitoring/integrations",
   "monitoring_policies": "/monitoring/policies",
+  "monitoring_rules": "/monitoring/rules",
   "monitoring_security": "/monitoring/security",
   "monitoring_targets": "/monitoring/targets",
   "ops": "/ops",
@@ -260,13 +269,11 @@ const routeMap: RouteMap = {
   "task_execution-history": "/task/execution-history",
   "task_flow-design": "/task/flow-design",
   "task_provisioning": "/task/provisioning",
-  "task_provisioning-operations": "/task/provisioning-operations",
   "task_run": "/task/run",
   "task_run-create": "/task/run-create",
   "task_run-detail": "/task/run-detail/:id",
   "task_schedule": "/task/schedule",
   "task_templates": "/task/templates",
-  "task_worker-pool": "/task/worker-pool",
   "user-center": "/user-center",
   "wiki": "/wiki"
 };

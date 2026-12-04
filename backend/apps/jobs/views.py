@@ -59,6 +59,7 @@ def _preview_host_policy(node):
         return "step"
     return "run"
 
+
 def _execution_preview(
     workflow_version,
     targets,
@@ -965,32 +966,61 @@ class WorkflowTaskTicketViewSet(StandardModelViewSet):
     filterset_fields = ("workflow_version", "worker_pool")
     search_fields = ("name", "workflow_version__workflow__name")
 
+    def _ticket_execution(self, ticket):
+        from apps.game_ops.task_targets import (
+            build_ticket_execution,
+            resolve_ticket_zones,
+            uses_zone_targets,
+        )
+
+        inputs = resolve_workflow_inputs(ticket)
+        config = definition_config(ticket)
+        if not uses_zone_targets(ticket.workflow_version):
+            return ticket.host_ids or [], inputs, config
+        if not ticket.zone_targets:
+            raise ValidationError({"zoneTargets": "任务单缺少区服目标，请重新编辑"})
+        resolved = resolve_ticket_zones(
+            ticket.workflow_version, ticket.zone_targets, self.request.user
+        )
+        host_ids, zone_inputs = build_ticket_execution(resolved)
+        return host_ids, {**inputs, **zone_inputs}, {**config, "zoneTargets": resolved}
+
     @action(methods=["GET"], detail=True, url_path="preview")
     def preview(self, request, pk=None):
         ticket = self.get_object()
         if ticket.workflow_version is None:
             return api_error_response(message="流程版本已删除，无法预览")
+        host_ids, inputs, config = self._ticket_execution(ticket)
         targets = (
             resolve_targets(
                 actor=request.user,
-                host_ids=ticket.host_ids or [],
+                host_ids=host_ids,
                 group_ids=ticket.group_ids or [],
                 tag_ids=ticket.tag_ids or [],
             )
-            if any((ticket.host_ids, ticket.group_ids, ticket.tag_ids))
+            if any((host_ids, ticket.group_ids, ticket.tag_ids))
             else []
         )
-        return api_ok_response(
-            _execution_preview(
-                ticket.workflow_version,
-                targets,
-                ticket.worker_pool,
-                input_vars=resolve_workflow_inputs(ticket),
-                host_strategy=ticket.host_strategy,
-                gateway_id=ticket.gateway_id,
-                confirmation_config=definition_config(ticket),
-            )
+        preview = _execution_preview(
+            ticket.workflow_version,
+            targets,
+            ticket.worker_pool,
+            input_vars=inputs,
+            host_strategy=ticket.host_strategy,
+            gateway_id=ticket.gateway_id,
+            confirmation_config=config,
         )
+        if "zoneTargets" in config:
+            zone_targets = config["zoneTargets"]
+            preview["zoneTargets"] = {
+                "projectCode": zone_targets["projectCode"],
+                "zones": [
+                    {"id": zone["id"], "name": zone["name"]}
+                    for zone in zone_targets["zones"]
+                ],
+                "stepZoneIds": zone_targets["stepZoneIds"],
+            }
+        return api_ok_response(preview)
 
     def perform_create(self, serializer, request=None):
         serializer.save(created_by=self.request.user)
@@ -1055,8 +1085,9 @@ class WorkflowTaskTicketViewSet(StandardModelViewSet):
                 if not has_permission:
                     return api_error_response(message="流程包含高危命令，当前用户缺少高危命令执行权限")
 
+        host_ids, inputs, config = self._ticket_execution(ticket)
         input_vars = {
-            **resolve_workflow_inputs(ticket),
+            **inputs,
             "host_strategy": ticket.host_strategy,
             "ansible_forks": ticket.forks,
             "serial_batch": ticket.serial_batch,
@@ -1067,7 +1098,7 @@ class WorkflowTaskTicketViewSet(StandardModelViewSet):
         try:
             run = create_workflow_run_from_selector(
                 workflow_version=workflow_version,
-                host_ids=ticket.host_ids or [],
+                host_ids=host_ids,
                 group_ids=ticket.group_ids or [],
                 tag_ids=ticket.tag_ids or [],
                 input_vars=input_vars,
@@ -1077,7 +1108,7 @@ class WorkflowTaskTicketViewSet(StandardModelViewSet):
                 expected_target_ids=expected_target_ids,
                 expected_target_fingerprint=expected_target_fingerprint,
                 expected_confirmation_fingerprint=expected_confirmation_fingerprint,
-                confirmation_config=definition_config(ticket),
+                confirmation_config=config,
                 failure_alert=ticket.failure_alert,
             )
         except ValidationError as exc:

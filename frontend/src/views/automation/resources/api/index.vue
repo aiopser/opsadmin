@@ -146,6 +146,7 @@ interface FormModel {
   headersText: string;
   bodyText: string;
   successRulesText: string;
+  outputExtractorsText: string;
   timeoutSeconds: number;
   verifySsl: boolean;
   isActive: boolean;
@@ -165,6 +166,7 @@ function createDefaultForm(): FormModel {
     headersText: '',
     bodyText: '{}',
     successRulesText: '{"statusCodes": [200]}',
+    outputExtractorsText: '',
     timeoutSeconds: 180,
     verifySsl: true,
     isActive: true
@@ -202,6 +204,40 @@ function stringifyJsonField(value: Record<string, unknown> | null | undefined) {
   return value && Object.keys(value).length ? JSON.stringify(value) : '';
 }
 
+/** 空文本视为未填写，其余必须解析为 JSON 数组 */
+function parseJsonArray(text: string): { ok: true; value?: unknown[] } | { ok: false } {
+  const trimmed = text.trim();
+  if (!trimmed) return { ok: true };
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (!Array.isArray(parsed)) return { ok: false };
+    return { ok: true, value: parsed };
+  } catch {
+    return { ok: false };
+  }
+}
+
+function stringifyJsonArray(value: unknown[] | null | undefined) {
+  return value && value.length ? JSON.stringify(value) : '';
+}
+
+type CommandPreset = 'command' | 'session';
+
+/** 命令风格预设：游戏后台 cmd 调用骨架（appId/cmd/param；会话型多一层 session） */
+function applyCommandPreset(preset: CommandPreset) {
+  const sessionLine = preset === 'session' ? '\n  "session": "{{ nodes.login.outputs.session }}",' : '';
+  formModel.value.method = 'POST';
+  formModel.value.bodyText = `{
+  "appId": "nba",${sessionLine}
+  "cmd": "GetGameAreaList",
+  "param": {}
+}`;
+  formModel.value.successRulesText =
+    '{"statusCodes": [200], "bodyRules": [{"path": "$.code", "operator": "eq", "value": 0}]}';
+  formModel.value.outputExtractorsText = '[\n  {\n    "name": "zones",\n    "path": "$.data.list"\n  }\n]';
+  window.$message?.success('已填入命令风格预设，请按实际项目调整 appId、cmd 与提取路径');
+}
+
 function openOperateDrawer(type: OperateType, row?: Api.Automation.ApiEndpointRecord) {
   operateType.value = type;
   formModel.value = row
@@ -219,6 +255,7 @@ function openOperateDrawer(type: OperateType, row?: Api.Automation.ApiEndpointRe
         headersText: stringifyJsonField(row.headers),
         bodyText: row.body || '{}',
         successRulesText: stringifyJsonField(row.successRules) || '{"statusCodes": [200]}',
+        outputExtractorsText: stringifyJsonArray(row.outputExtractors),
         timeoutSeconds: row.timeoutSeconds,
         verifySsl: row.verifySsl,
         isActive: row.isActive
@@ -252,6 +289,7 @@ function buildPayload(): Api.Automation.ApiEndpointPayload {
   const headers = parseJsonObject(form.headersText);
   const successRules = parseJsonObject(form.successRulesText);
   const body = parseJsonObject(form.bodyText);
+  const outputExtractors = parseJsonArray(form.outputExtractorsText);
 
   const payload: Api.Automation.ApiEndpointPayload = {
     name: form.name,
@@ -274,6 +312,9 @@ function buildPayload(): Api.Automation.ApiEndpointPayload {
   }
   if (successRules.ok && successRules.value) {
     payload.successRules = successRules.value;
+  }
+  if (outputExtractors.ok && outputExtractors.value) {
+    payload.outputExtractors = outputExtractors.value;
   }
   if (form.authType === 'basic') {
     payload.username = form.username;
@@ -302,6 +343,10 @@ async function handleSubmit() {
   const jsonFields = [formModel.value.headersText, formModel.value.successRulesText, formModel.value.bodyText];
   if (jsonFields.some(text => !parseJsonObject(text).ok)) {
     window.$message?.error('Headers、参数与成功判断必须是合法的 JSON 对象');
+    return;
+  }
+  if (!parseJsonArray(formModel.value.outputExtractorsText).ok) {
+    window.$message?.error('输出提取必须是合法的 JSON 数组');
     return;
   }
 
@@ -482,6 +527,11 @@ async function handleDelete(id: number) {
               ]"
             />
           </template>
+          <div class="mb-8px flex items-center gap-8px">
+            <span class="text-12px text-gray-500">命令风格预设：</span>
+            <ElButton link size="small" type="primary" @click="applyCommandPreset('command')">命令接口</ElButton>
+            <ElButton link size="small" type="primary" @click="applyCommandPreset('session')">会话命令接口</ElButton>
+          </div>
           <CodeEditor
             v-model="formModel.bodyText"
             language="json"
@@ -506,6 +556,24 @@ async function handleDelete(id: number) {
             class="font-mono"
             clearable
             placeholder='{"statusCodes": [200], "bodyRules": []}'
+          />
+        </ElFormItem>
+        <ElFormItem label="输出提取">
+          <template #label>
+            <FormLabelHelp
+              label="输出提取"
+              :help="[
+                'JSON 数组，按 JSON 路径把响应字段提取为节点输出，供后续节点引用；',
+                '引用写法：nodes.节点key.outputs.提取名，如 nodes.login.outputs.session；',
+                '示例：[{&quot;name&quot;: &quot;zones&quot;, &quot;path&quot;: &quot;$.data.list&quot;}]。'
+              ]"
+            />
+          </template>
+          <ElInput
+            v-model="formModel.outputExtractorsText"
+            class="font-mono"
+            clearable
+            placeholder='[{"name": "zones", "path": "$.data.list"}]'
           />
         </ElFormItem>
         <ElFormItem label="描述">

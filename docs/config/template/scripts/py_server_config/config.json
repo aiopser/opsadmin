@@ -1,0 +1,78 @@
+{
+    "name": "common",
+    "host": "192.168.2.238",
+    "mcast_ip": "239.0.10.5",
+    "addr_mcast_ip": "239.0.10.6",
+    "redis": {
+        "ip": "192.168.2.238",
+        "port": 6379
+    },
+    "kafka": {
+	"ip": "192.168.2.232",
+	"topic": "eplan_log"
+    },
+    "mysql": {
+	"ip": "192.168.2.236",
+	"user": "inksg",
+	"passwd": "isg#mysql",
+	"port": "3306",
+	"log_db_name": "EPLAN_LOG"
+    },
+    "battle": {
+        "name": "battle",
+        "id": 60000,
+        "port": 60000
+    },
+    "login": {
+        "name": "login",
+        "id": 600001,
+        "port": 60001
+    },
+    "online": {
+        "name": "online",
+        "id": 60002,
+        "port": 60002
+    },
+    "cache": {
+        "name": "cache",
+        "id": 60003,
+        "port": 60003
+    },
+    "matching": {
+        "name": "matching",
+        "id": 60004,
+        "port": 60004
+    },
+    "gm": {
+        "name": "gmmanager",
+        "id": 60005,
+        "port": 60005
+    },
+    "log": {
+        "name": "log",
+        "id": 60006,
+        "port": 60006
+    },
+    "db": {
+        "name": "db",
+        "id": 60007,
+        "port": 60007,
+        "recv_key": 40001,
+        "send_key": 40002
+    },
+    "dbproxy": {
+        "name": "dbproxy",
+        "id": 60008,
+        "port": 60008
+    },
+    "world": {
+        "name": "world",
+        "id": 60018,
+        "port": 60018
+    },
+    "switch": {
+        "name": "switch",
+        "id": 60009,
+        "port": 60009
+    }
+}

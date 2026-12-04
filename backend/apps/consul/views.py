@@ -41,7 +41,10 @@ class KvValueResponseSerializer(serializers.Serializer):
 
 class KvWriteSerializer(serializers.Serializer):
     key = serializers.CharField(max_length=512)
-    value = serializers.CharField(max_length=1_048_576, allow_blank=True)
+    value = serializers.CharField(
+        max_length=1_048_576, allow_blank=True, trim_whitespace=False
+    )
+    modify_index = serializers.IntegerField(min_value=1, required=False)
 
 
 class ConsulConnectionViewSet(StandardModelViewSet):
@@ -282,7 +285,9 @@ class ConsulConnectionViewSet(StandardModelViewSet):
 
 
 class ConsulTemplateFileViewSet(RemoteFileActions, StandardModelViewSet):
-    queryset = ConsulTemplateFile.objects.select_related("host", "last_deploy_run")
+    queryset = ConsulTemplateFile.objects.select_related(
+        "host", "last_deploy_run", "kv_connection"
+    )
     serializer_class = ConsulTemplateFileSerializer
     search_fields = ["name", "path"]
     ordering_fields = ["id", "name", "updated_at"]

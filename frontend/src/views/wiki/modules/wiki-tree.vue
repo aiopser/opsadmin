@@ -57,10 +57,31 @@ const rows = shallowRef<Api.Wiki.PageNode[]>([]);
 const keyword = ref('');
 const selectedKey = ref('');
 const treeRef = ref();
+const movingNode = shallowRef<Api.Wiki.TreeNode | null>(null);
+const moveVisible = ref(false);
+const moveDestination = ref<number | 'root'>();
+const moving = ref(false);
 
 const treeData = computed<Api.Wiki.TreeNode[]>(() => buildTreeNodes(rows.value));
 
 const hasData = computed(() => rows.value.length > 0);
+const moveFolders = computed(() => {
+  const folders: { id: number; path: string }[] = [];
+  function collect(nodes: Api.Wiki.TreeNode[], parentPath = '') {
+    nodes.forEach(node => {
+      if (node.id === movingNode.value?.id) return;
+      const path = parentPath ? `${parentPath} / ${node.title}` : node.title;
+      if (node.is_folder) folders.push({ id: node.id, path });
+      collect(node.children, path);
+    });
+  }
+  collect(treeData.value);
+  return folders;
+});
+const canConfirmMove = computed(() => {
+  const destination = moveDestination.value;
+  return movingNode.value && destination !== undefined && destination !== (movingNode.value.parent ?? 'root');
+});
 
 async function refresh() {
   loading.value = true;
@@ -81,7 +102,7 @@ function handleFilterNode(value: string, data: Record<string, unknown>) {
 
 /** ============ 节点操作 ============ */
 
-type NodeAction = 'add-folder' | 'add-doc' | 'rename' | 'delete';
+type NodeAction = 'add-folder' | 'add-doc' | 'rename' | 'move' | 'delete';
 
 interface NodeCommand {
   action: NodeAction;
@@ -93,9 +114,37 @@ function handleNodeCommand(command: NodeCommand) {
     'add-folder': node => createNode(node, true),
     'add-doc': node => createNode(node, false),
     rename: node => renameNode(node),
+    move: openMove,
     delete: node => deleteNode(node)
   };
   handlers[command.action](command.node);
+}
+
+function openMove(node: Api.Wiki.TreeNode) {
+  if (!canUpdate.value || node.is_folder) return;
+  movingNode.value = node;
+  moveDestination.value = node.parent ?? 'root';
+  moveVisible.value = true;
+}
+
+async function confirmMove() {
+  const node = movingNode.value;
+  const destination = moveDestination.value;
+  if (!node || destination === undefined || !canConfirmMove.value || !canUpdate.value || moving.value) return;
+
+  moving.value = true;
+  try {
+    const { error } = await fetchUpdateWikiPage(node.id, {
+      parent: destination === 'root' ? null : destination
+    });
+    if (error) return;
+    moveVisible.value = false;
+    await refresh();
+    emit('changed');
+    window.$notification?.success('文档已移动');
+  } finally {
+    moving.value = false;
+  }
 }
 
 /** 弹窗取名称，取消或无输入时返回 null */
@@ -324,6 +373,9 @@ defineExpose({
                       <ElDropdownItem v-if="canUpdate" divided :command="{ action: 'rename', node: data }">
                         重命名
                       </ElDropdownItem>
+                      <ElDropdownItem v-if="canUpdate && !data.is_folder" :command="{ action: 'move', node: data }">
+                        移动到目录
+                      </ElDropdownItem>
                       <ElDropdownItem v-if="canDelete" :command="{ action: 'delete', node: data }">
                         <span class="text-danger">删除</span>
                       </ElDropdownItem>
@@ -340,6 +392,37 @@ defineExpose({
         <ElButton v-if="canCreate" type="primary" size="small" @click="createNode(null, true)">新建目录</ElButton>
       </ElEmpty>
     </div>
+    <ElDialog
+      v-model="moveVisible"
+      title="移动文档"
+      width="min(460px, 92vw)"
+      append-to-body
+      :show-close="!moving"
+      :close-on-click-modal="!moving"
+      :close-on-press-escape="!moving"
+    >
+      <ElForm label-position="top" @submit.prevent="confirmMove">
+        <ElFormItem label="文档">
+          <span class="break-all">{{ movingNode?.title }}</span>
+        </ElFormItem>
+        <ElFormItem label="目标目录">
+          <ElSelect
+            v-model="moveDestination"
+            class="w-full"
+            filterable
+            placeholder="搜索或选择目标目录"
+            :disabled="moving"
+          >
+            <ElOption label="知识库根目录" value="root" />
+            <ElOption v-for="folder in moveFolders" :key="folder.id" :label="folder.path" :value="folder.id" />
+          </ElSelect>
+        </ElFormItem>
+      </ElForm>
+      <template #footer>
+        <ElButton :disabled="moving" @click="moveVisible = false">取消</ElButton>
+        <ElButton type="primary" :disabled="!canConfirmMove" :loading="moving" @click="confirmMove">移动</ElButton>
+      </template>
+    </ElDialog>
   </div>
 </template>
 

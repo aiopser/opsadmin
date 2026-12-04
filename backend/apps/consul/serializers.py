@@ -3,7 +3,7 @@ from django.db.models import Q
 from rest_framework import serializers
 from apps.cmdb.crypto import encrypt_secret
 from apps.cmdb.models import AssetHost
-from .client import validate_endpoint
+from .client import ConsulClient, ConsulError, validate_endpoint
 from .models import ConsulConnection, ConsulTemplateFile
 from .templates import validate_reload_command, validate_template_path
 
@@ -66,6 +66,12 @@ class ConsulTemplateFileSerializer(serializers.ModelSerializer):
     )
     host_name = serializers.CharField(source="host.hostname", read_only=True)
     host_ip = serializers.CharField(source="host.internal_ip", read_only=True)
+    kv_connection_name = serializers.CharField(
+        source="kv_connection.name", read_only=True, default=""
+    )
+    kv_connection_active = serializers.BooleanField(
+        source="kv_connection.is_active", read_only=True, default=False
+    )
     revision = serializers.SerializerMethodField()
     last_deploy_status = serializers.SerializerMethodField()
     last_deploy_message = serializers.SerializerMethodField()
@@ -81,6 +87,12 @@ class ConsulTemplateFileSerializer(serializers.ModelSerializer):
             "path",
             "content",
             "reload_command",
+            "kv_connection",
+            "kv_connection_name",
+            "kv_connection_active",
+            "kv_key",
+            "rendered_path",
+            "reload_target",
             "last_deploy_status",
             "last_deploy_at",
             "last_deploy_message",
@@ -138,6 +150,25 @@ class ConsulTemplateFileSerializer(serializers.ModelSerializer):
         if len(value.encode()) > 256 * 1024:
             raise serializers.ValidationError("内容超过256 KiB上限")
         return value
+
+    def validate(self, attrs):
+        if {"kv_connection", "kv_key"} & attrs.keys():
+            connection = attrs.get(
+                "kv_connection", getattr(self.instance, "kv_connection", None)
+            )
+            key = attrs.get("kv_key", getattr(self.instance, "kv_key", ""))
+            if bool(connection) != bool(key):
+                raise serializers.ValidationError(
+                    {"kv_key": "请同时填写 Consul 连接和完整 Key，或同时清空"}
+                )
+            if key.endswith("/"):
+                raise serializers.ValidationError({"kv_key": "请填写叶子 Key，不能使用目录前缀"})
+            if key:
+                try:
+                    ConsulClient._check_kv_key(key)
+                except ConsulError as exc:
+                    raise serializers.ValidationError({"kv_key": str(exc)}) from exc
+        return attrs
 
     @transaction.atomic
     def update(self, instance, validated_data):

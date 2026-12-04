@@ -32,8 +32,8 @@ class MenuLayoutSyncTests(TestCase):
         from django.core.management import call_command
 
         seed_system_settings(bind_superusers=False)
-        config = Menu.objects.get(name="Config")
-        user = Menu.objects.get(name="User")
+        config = Menu.objects.get(name="manage_config")
+        user = Menu.objects.get(name="manage_user")
         original_order = config.order
         config.icon = "custom-settings"
         config.icon_type = "2"
@@ -221,17 +221,31 @@ class BuiltInProtectionTests(TestCase):
 class SeedSystemSettingsTests(TestCase):
     def test_new_seed_does_not_create_removed_job_center_or_event_permissions(self):
         seed_system_settings(bind_superusers=False)
-        self.assertFalse(Permission.objects.filter(code__startswith="menu.jobs.").exists())
-        self.assertFalse(Permission.objects.filter(path__startswith="/api/v1/jobs/events").exists())
+        self.assertFalse(
+            Permission.objects.filter(code__startswith="menu.jobs.").exists()
+        )
+        self.assertFalse(
+            Permission.objects.filter(path__startswith="/api/v1/jobs/events").exists()
+        )
 
     def test_quick_execution_button_grants_creation_and_target_reads(self):
         seed_system_settings(bind_superusers=False)
         button = MenuButton.objects.get(code="jobs.quick_command:execute")
         self.assertEqual(button.menu.component, "view.ops_quick-execute_script")
         codes = set(button.permission.values_list("code", flat=True))
-        self.assertTrue({"jobs.quick_command.create", "cmdb.host.list", "jobs.worker_pool.list"} <= codes)
+        self.assertTrue(
+            {"jobs.quick_command.create", "cmdb.host.list", "jobs.worker_pool.list"}
+            <= codes
+        )
         # 执行链路经 snapshot_targets/resolve_worker_pool，需补齐 detail 级权限
-        self.assertTrue({"cmdb.host.detail", "cmdb.credential_ref.detail", "jobs.worker_pool.detail"} <= codes)
+        self.assertTrue(
+            {
+                "cmdb.host.detail",
+                "cmdb.credential_ref.detail",
+                "jobs.worker_pool.detail",
+            }
+            <= codes
+        )
 
     def test_quick_execution_split_buttons_bind_run_creation_apis(self):
         seed_system_settings(bind_superusers=False)
@@ -264,25 +278,49 @@ class SeedSystemSettingsTests(TestCase):
         role = Role.objects.create(name="current_quick_operator")
         button = MenuButton.objects.get(code="jobs.quick_command:execute")
         role.permission.add(*button.get_effective_permissions())
-        self.assertIn("jobs.quick_command.create", role.get_api_permissions().values_list("code", flat=True))
-        self.assertNotIn("audit.event.export", role.get_api_permissions().values_list("code", flat=True))
+        self.assertIn(
+            "jobs.quick_command.create",
+            role.get_api_permissions().values_list("code", flat=True),
+        )
+        self.assertNotIn(
+            "audit.event.export",
+            role.get_api_permissions().values_list("code", flat=True),
+        )
 
     def test_flow_designer_uses_notification_templates(self):
         seed_system_settings(bind_superusers=False)
         menu = Menu.objects.get(permission__code="menu.task.flow_design")
         codes = set(menu.permission.values_list("code", flat=True))
-        self.assertTrue({"automation.workflow_version.graph", "automation.node_resource.list", "automation.notification_template.list"} <= codes)
+        self.assertTrue(
+            {
+                "automation.workflow_version.graph",
+                "automation.node_resource.list",
+                "automation.notification_template.list",
+            }
+            <= codes
+        )
 
     def test_task_list_and_execution_history_use_separate_menus(self):
         seed_system_settings(bind_superusers=False)
         task_list = Menu.objects.get(permission__code="menu.task.list")
         self.assertEqual(task_list.component, "view.task_run")
-        self.assertFalse(task_list.buttons.filter(code="jobs.workflow_run:retry").exists())
+        self.assertFalse(
+            task_list.buttons.filter(code="jobs.workflow_run:retry").exists()
+        )
 
         history_menu = Menu.objects.get(permission__code="menu.task.execution-history")
         self.assertEqual(history_menu.component, "view.task_execution-history")
-        button = MenuButton.objects.get(code="jobs.workflow_run:retry", menu=history_menu)
-        self.assertTrue({"jobs.workflow_run.retry_failed", "jobs.workflow_run.rerun", "jobs.node_run.retry"} <= set(button.permission.values_list("code", flat=True)))
+        button = MenuButton.objects.get(
+            code="jobs.workflow_run:retry", menu=history_menu
+        )
+        self.assertTrue(
+            {
+                "jobs.workflow_run.retry_failed",
+                "jobs.workflow_run.rerun",
+                "jobs.node_run.retry",
+            }
+            <= set(button.permission.values_list("code", flat=True))
+        )
 
     def test_seed_converts_legacy_menu_permissions_to_buttons_in_place(self):
         role = Role.objects.create(name="legacy_operator")
@@ -448,7 +486,7 @@ class SeedSystemSettingsTests(TestCase):
 
     def test_seed_system_settings_creates_button_menu_nodes(self):
         seed_system_settings(bind_superusers=False)
-        user_menu = Menu.objects.get(name="User")
+        user_menu = Menu.objects.get(name="manage_user")
         create_button = MenuButton.objects.get(
             menu=user_menu,
             code="sys:user:create",
@@ -474,7 +512,9 @@ class SeedSystemSettingsTests(TestCase):
         )
         serializer_buttons = MenuSerializer(user_menu).data["buttons"]
         create_button = next(
-            button for button in serializer_buttons if button["code"] == "sys:user:create"
+            button
+            for button in serializer_buttons
+            if button["code"] == "sys:user:create"
         )
         self.assertEqual(create_button["desc"], "用户新增")
         self.assertIn("id", create_button)
@@ -504,11 +544,10 @@ class SeedSystemSettingsTests(TestCase):
 
         self.assertEqual(first_counts, second_counts)
 
-
     def test_operation_log_menu_moves_to_audit_and_binds_related_api_permissions(self):
         seed_system_settings(bind_superusers=False)
-        log_menu = Menu.objects.get(name="Log")
-        self.assertEqual(log_menu.pid.name, "Audit")
+        log_menu = Menu.objects.get(name="audit_operation")
+        self.assertEqual(log_menu.pid.name, "audit")
         self.assertEqual(log_menu.title, "操作日志")
 
         codes = set(
@@ -522,7 +561,7 @@ class SeedSystemSettingsTests(TestCase):
         self.assertIn("logs.analytics.overview", codes)
         self.assertIn("logs.analytics.trend", codes)
         login_menu = Menu.objects.get(name="audit_login")
-        self.assertEqual(login_menu.pid.name, "Audit")
+        self.assertEqual(login_menu.pid.name, "audit")
         self.assertIn(
             "audit.login_event.list",
             set(login_menu.permission.values_list("code", flat=True)),
@@ -549,7 +588,7 @@ class SeedSystemSettingsTests(TestCase):
         host_menu = Menu.objects.get(name="cmdb_host")
         menu_codes = set(host_menu.permission.values_list("code", flat=True))
 
-        self.assertIn("cmdb.host:read", menu_codes)
+        self.assertIn("menu.cmdb.host", menu_codes)
         self.assertIn("cmdb.host.list", menu_codes)
         self.assertIn("cmdb.host.detail", menu_codes)
         self.assertIn("jobs.worker_pool.list", menu_codes)
@@ -566,6 +605,86 @@ class SeedSystemSettingsTests(TestCase):
         self.assertIn("cmdb.host:delete", delete_codes)
         self.assertIn("cmdb.host.delete", delete_codes)
 
+    def test_provisioning_menu_binds_read_apis_and_buttons_bind_write_apis(self):
+        seed_system_settings(bind_superusers=False)
+        menu = Menu.objects.get(name="task_provisioning")
+        menu_codes = set(menu.permission.values_list("code", flat=True))
+
+        self.assertIn("menu.task.provisioning", menu_codes)
+        self.assertIn("provisioning.request.list", menu_codes)
+        self.assertNotIn("provisioning.request.create", menu_codes)
+        self.assertNotIn("provisioning.review", menu_codes)
+
+        create_codes = set(
+            MenuButton.objects.get(
+                code="provisioning.request:create"
+            ).permission.values_list("code", flat=True)
+        )
+        self.assertIn("provisioning.request:create", create_codes)
+        self.assertIn("provisioning.request.create", create_codes)
+        self.assertIn("provisioning.catalog.read", create_codes)
+
+        resolution_codes = set(
+            MenuButton.objects.get(
+                code="provisioning.request:resolution"
+            ).permission.values_list("code", flat=True)
+        )
+        self.assertIn("provisioning.review", resolution_codes)
+
+    def test_game_ops_zone_sync_button_binds_sync_and_preview_apis(self):
+        seed_system_settings(bind_superusers=False)
+        menu = Menu.objects.get(name="game-ops_zones")
+        menu_codes = set(menu.permission.values_list("code", flat=True))
+
+        self.assertIn("menu.game_ops.zones", menu_codes)
+        self.assertIn("game_ops.zone.list", menu_codes)
+        # 同步为写操作，API 权限收归按钮，菜单级不再授予
+        self.assertNotIn("game_ops.zone.sync", menu_codes)
+
+        sync_codes = set(
+            MenuButton.objects.get(
+                code="game_ops.zone:sync"
+            ).permission.values_list("code", flat=True)
+        )
+        self.assertIn("game_ops.zone:sync", sync_codes)
+        self.assertIn("game_ops.zone.sync", sync_codes)
+        self.assertIn("game_ops.zone.preview", sync_codes)
+
+    def test_automation_menu_structure_matches_frontend_routes(self):
+        """资源配置菜单层级必须与前端 elegant 路由同构。
+
+        一级 route_name 不能含下划线：前端 transform 按 name 是否含下划线判断
+        层级，含下划线的一级目录会把子路由打平到顶层、脱离 layout 渲染。
+        """
+        seed_system_settings(bind_superusers=False)
+
+        bad_top_level_names = [
+            name
+            for name in Menu.objects.filter(pid__isnull=True).values_list("name", flat=True)
+            if name and "_" in name
+        ]
+        self.assertEqual(bad_top_level_names, [])
+
+        root = Menu.objects.get(name="automation")
+        self.assertEqual(root.path, "/automation")
+        # 一级目录权限码沿用历史 code，旧角色绑定无需迁移
+        self.assertEqual(root.permission.get().code, "menu.automation_resources.root")
+
+        execution = Menu.objects.get(name="automation_resources_execution")
+        integration = Menu.objects.get(name="automation_resources_integration")
+        self.assertEqual(execution.pid_id, root.id)
+        self.assertEqual(integration.pid_id, root.id)
+
+        script = Menu.objects.get(name="automation_resources_script")
+        self.assertEqual(script.pid_id, execution.id)
+        self.assertTrue(execution.icon and ":" in execution.icon)
+        self.assertTrue(integration.icon and ":" in integration.icon)
+        # 叶子路径由后端拼接后必须可被前端正确注册（一级目录承载 layout）
+        self.assertEqual(
+            f"{root.path}/{execution.path}/{script.path}",
+            "/automation/execution/script",
+        )
+
     def test_tag_button_merged_into_host_menu_and_source_owned(self):
         seed_system_settings(bind_superusers=False)
         host_menu = Menu.objects.get(name="cmdb_host")
@@ -574,11 +693,19 @@ class SeedSystemSettingsTests(TestCase):
         # 标签管理菜单已移除，标签新建按钮并入主机资产菜单
         self.assertFalse(Menu.objects.filter(name="cmdb_tag").exists())
         self.assertEqual(MenuButton.objects.get(code="cmdb.tag:create").menu, host_menu)
-        self.assertEqual(MenuButton.objects.get(code="cmdb.asset_source:sync").menu, source_menu)
-        self.assertFalse(
-            MenuButton.objects.filter(code__in=("cmdb.tag:update", "cmdb.tag:delete")).exists()
+        self.assertEqual(
+            MenuButton.objects.get(code="cmdb.asset_source:sync").menu, source_menu
         )
-        self.assertFalse(Permission.objects.filter(code__in=("cmdb.tag:update", "cmdb.tag:delete")).exists())
+        self.assertFalse(
+            MenuButton.objects.filter(
+                code__in=("cmdb.tag:update", "cmdb.tag:delete")
+            ).exists()
+        )
+        self.assertFalse(
+            Permission.objects.filter(
+                code__in=("cmdb.tag:update", "cmdb.tag:delete")
+            ).exists()
+        )
         self.assertIn(
             "cmdb.asset_sync_record.list",
             set(source_menu.permission.values_list("code", flat=True)),
@@ -616,13 +743,8 @@ class SeedSystemSettingsTests(TestCase):
         codes = set(role.permission.values_list("code", flat=True))
         # 标签新建权限保留（标签创建已并入主机表单）
         self.assertIn("cmdb.tag:create", codes)
-        self.assertIn("cmdb.asset_source:read", codes)
+        self.assertIn("menu.cmdb.source", codes)
         self.assertIn("cmdb.asset_sync_record.list", codes)
-
-
-
-
-
 
 
 class RoleMenuAssignmentTests(TestCase):
@@ -635,7 +757,7 @@ class RoleMenuAssignmentTests(TestCase):
             phone="13800000000",
         )
         self.role = Role.objects.create(name="config_operator")
-        self.config_menu = Menu.objects.get(name="Config")
+        self.config_menu = Menu.objects.get(name="manage_config")
         self.create_button = MenuButton.objects.get(
             menu=self.config_menu,
             code="sys:config:create",
@@ -678,7 +800,9 @@ class RoleMenuAssignmentTests(TestCase):
         return response.data["data"]
 
     def test_partial_button_assignment_does_not_grant_sibling_button_apis(self):
-        response = self._assign_menus(button_ids=[self.create_button.id, self.update_button.id])
+        response = self._assign_menus(
+            button_ids=[self.create_button.id, self.update_button.id]
+        )
         self.assertEqual(response.status_code, 200)
 
         permission_codes = set(
@@ -933,14 +1057,20 @@ class DynamicRouteTests(TestCase):
         from types import SimpleNamespace
         from django.apps import apps
 
-        config = Menu.objects.get(component="system/config/index")
+        config = Menu.objects.get(component="view.manage_config")
         config.icon = "carbon:settings-edit"
         config.href = config.icon
         config.save(update_fields=["icon", "href"])
-        user = Menu.objects.get(component="system/user/index")
+        user = Menu.objects.get(component="view.manage_user")
+        # 还原历史脏数据形态：路由名 User + 绝对路径 /User + 父级 /system
+        user.name = "User"
+        user.component = "view.User"
         user.path = "/User"
         user.href = "https://example.com/docs"
-        user.save(update_fields=["path", "href"])
+        user.save(update_fields=["name", "component", "path", "href"])
+        system_root = user.pid
+        system_root.path = "/system"
+        system_root.save(update_fields=["path"])
         permission_ids = list(user.permission.values_list("id", flat=True))
         repair = import_module("apps.permission.migrations.0005_repair_menu_icon_links")
         editor = SimpleNamespace(connection=SimpleNamespace(alias="default"))
@@ -952,14 +1082,16 @@ class DynamicRouteTests(TestCase):
         self.assertEqual(config.icon, "carbon:settings-edit")
         self.assertEqual(user.path, "user")
         self.assertEqual(user.href, "https://example.com/docs")
-        self.assertEqual(list(user.permission.values_list("id", flat=True)), permission_ids)
+        self.assertEqual(
+            list(user.permission.values_list("id", flat=True)), permission_ids
+        )
 
     def test_icon_value_in_external_link_does_not_override_config_navigation(self):
-        menu = Menu.objects.get(component="system/config/index")
+        menu = Menu.objects.get(component="view.manage_config")
         menu.icon = "carbon:settings-edit"
         menu.href = menu.icon
         menu.save(update_fields=["icon", "href"])
-        system = next(r for r in self._get_routes()["routes"] if r["name"] == "system")
+        system = next(r for r in self._get_routes()["routes"] if r["name"] == "manage")
         config = next(r for r in system["children"] if r["name"] == "manage_config")
         self.assertEqual(config["path"], "/manage/config")
         self.assertNotIn("href", config["meta"])
@@ -984,13 +1116,21 @@ class DynamicRouteTests(TestCase):
     def test_execution_detail_preserves_generated_name_and_identifier_path(self):
         data = self._get_routes()
         task = next(route for route in data["routes"] if route["path"] == "/task")
-        detail = next(route for route in task["children"] if route["component"] == "view.task_run-detail")
+        detail = next(
+            route
+            for route in task["children"]
+            if route["component"] == "view.task_run-detail"
+        )
         self.assertEqual(detail["name"], "task_run-detail")
         self.assertEqual(detail["path"], "/task/run-detail/:id")
         self.assertTrue(detail["meta"]["hideInMenu"])
 
         ops = next(route for route in data["routes"] if route["path"] == "/ops")
-        ops_detail = next(route for route in ops["children"] if route["component"] == "view.ops_run-detail")
+        ops_detail = next(
+            route
+            for route in ops["children"]
+            if route["component"] == "view.ops_run-detail"
+        )
         self.assertEqual(ops_detail["name"], "ops_run-detail")
         self.assertEqual(ops_detail["path"], "/ops/run-detail/:id")
         self.assertTrue(ops_detail["meta"]["hideInMenu"])
@@ -1002,8 +1142,10 @@ class DynamicRouteTests(TestCase):
             Permission.objects.get(code="ops.workflow_run:read"),
         )
         user = get_user_model().objects.create_user(
-            username="route-operator", password="123456",
-            email="route-operator@example.com", phone="13800000123",
+            username="route-operator",
+            password="123456",
+            email="route-operator@example.com",
+            phone="13800000123",
         )
         user.role.add(role)
 
@@ -1017,6 +1159,48 @@ class DynamicRouteTests(TestCase):
         self.assertIn("ops_run-detail", visible_names)
         self.assertNotIn("task_run-detail", visible_names)
 
+    def test_monitoring_navigation_keeps_existing_leaf_routes(self):
+        monitoring = next(
+            route
+            for route in self._get_routes()["routes"]
+            if route["name"] == "monitoring"
+        )
+        groups = {route["name"]: route for route in monitoring["children"]}
+        self.assertEqual(
+            [route["path"] for route in groups["monitoring_collection"]["children"]],
+            ["/monitoring/targets", "/monitoring/policies"],
+        )
+        self.assertEqual(
+            [route["path"] for route in groups["monitoring_consul-config"]["children"]],
+            ["/monitoring/consul", "/monitoring/consul-template"],
+        )
+        self.assertEqual(
+            groups["monitoring_rules"]["component"], "view.monitoring_rules"
+        )
+
+    def test_monitoring_rule_menu_upgrade_preserves_role_choices(self):
+        rules_code = "menu.monitoring.rules"
+        Permission.objects.filter(code=rules_code).delete()
+        role = Role.objects.create(name="legacy-monitoring-template-operator")
+        role.permission.add(
+            Permission.objects.get(code="menu.monitoring.consul_template")
+        )
+
+        seed_system_settings(bind_superusers=False)
+
+        self.assertTrue(role.permission.filter(code=rules_code).exists())
+        self.assertFalse(
+            role.permission.filter(code="consul.connection:kv_edit").exists()
+        )
+        role.permission.remove(Permission.objects.get(code=rules_code))
+
+        seed_system_settings(bind_superusers=False)
+
+        self.assertFalse(role.permission.filter(code=rules_code).exists())
+        self.assertTrue(
+            role.permission.filter(code="menu.monitoring.consul_template").exists()
+        )
+
     def test_routes_response_matches_soybean_user_route_shape(self):
         data = self._get_routes()
 
@@ -1024,13 +1208,13 @@ class DynamicRouteTests(TestCase):
         self.assertIn("home", data)
         self.assertEqual(data["home"], "home")
 
-        # 种子根目录 route_name 为 "/system"
+        # 种子根目录 route_name 为 "manage"
         system_route = next(
-            route for route in data["routes"] if route["name"] == "system"
+            route for route in data["routes"] if route["name"] == "manage"
         )
         # 旧数据 component="Layout" 归一化为 layout.base
         self.assertEqual(system_route["component"], "layout.base")
-        self.assertEqual(system_route["path"], "/system")
+        self.assertEqual(system_route["path"], "/manage")
         self.assertEqual(system_route["meta"]["title"], "系统管理")
         self.assertIn("order", system_route["meta"])
 
@@ -1047,34 +1231,37 @@ class DynamicRouteTests(TestCase):
         self.assertNotIn("buttons", user_route)
 
     def test_legacy_component_with_accidental_view_prefix_still_resolves(self):
-        menu = Menu.objects.get(component="system/user/index")
+        menu = Menu.objects.get(component="view.manage_user")
         menu.component = "view.system/user/index"
         menu.path = "/User"
         menu.save(update_fields=["component", "path"])
         data = self._get_routes()
-        system = next(route for route in data["routes"] if route["name"] == "system")
-        user = next(child for child in system["children"] if child["name"] == "manage_user")
+        system = next(route for route in data["routes"] if route["name"] == "manage")
+        user = next(
+            child for child in system["children"] if child["name"] == "manage_user"
+        )
         self.assertEqual(user["component"], "view.manage_user")
         self.assertEqual(user["path"], "/manage/user")
 
     def test_system_pages_saved_as_legacy_route_names_remain_navigable(self):
         pages = {
-            "User": ("system/user/index", "manage_user"),
-            "Role": ("system/role/index", "manage_role"),
-            "SysMenu": ("system/menu/index", "manage_menu"),
-            "Dept": ("system/dept/index", "manage_dept"),
-            "Dict": ("system/dict/index", "manage_dict"),
-            "Config": ("system/config/index", "manage_config"),
+            "User": "manage_user",
+            "Role": "manage_role",
+            "SysMenu": "manage_menu",
+            "Dept": "manage_dept",
+            "Dict": "manage_dict",
+            "Config": "manage_config",
         }
-        for name, (legacy, _) in pages.items():
-            menu = Menu.objects.get(component=legacy)
-            menu.component = f"view.{name}"
-            menu.path = f"/{name}"
-            menu.save(update_fields=["component", "path"])
+        for legacy_name, expected in pages.items():
+            menu = Menu.objects.get(name=expected)
+            menu.name = legacy_name
+            menu.component = f"view.{legacy_name}"
+            menu.path = f"/{legacy_name}"
+            menu.save(update_fields=["name", "component", "path"])
         data = self._get_routes()
-        system = next(route for route in data["routes"] if route["name"] == "system")
+        system = next(route for route in data["routes"] if route["name"] == "manage")
         actual = {child["name"]: child for child in system["children"]}
-        for _, expected in pages.values():
+        for expected in pages.values():
             self.assertIn(expected, actual)
             self.assertEqual(actual[expected]["component"], f"view.{expected}")
 
@@ -1086,7 +1273,7 @@ class DynamicRouteTests(TestCase):
         self.assertEqual(data["home"], "config")
 
     def test_routes_meta_carries_route_meta_fields(self):
-        menu = Menu.objects.get(name="User")
+        menu = Menu.objects.get(name="manage_user")
         menu.i18n_key = "route.manage_user"
         menu.icon = "ic:round-manage-accounts"
         menu.icon_type = Menu.IconType.ICONIFY
@@ -1099,10 +1286,12 @@ class DynamicRouteTests(TestCase):
 
         data = self._get_routes()
         system_route = next(
-            route for route in data["routes"] if route["name"] == "system"
+            route for route in data["routes"] if route["name"] == "manage"
         )
         user_route = next(
-            child for child in system_route["children"] if child["name"] == "manage_user"
+            child
+            for child in system_route["children"]
+            if child["name"] == "manage_user"
         )
         meta = user_route["meta"]
         self.assertEqual(meta["i18nKey"], "route.manage_user")
@@ -1114,17 +1303,19 @@ class DynamicRouteTests(TestCase):
         self.assertEqual(meta["activeMenu"], "user_list")
 
     def test_routes_local_icon_uses_local_icon_meta(self):
-        menu = Menu.objects.get(name="User")
+        menu = Menu.objects.get(name="manage_user")
         menu.icon = "logo"
         menu.icon_type = Menu.IconType.LOCAL
         menu.save()
 
         data = self._get_routes()
         system_route = next(
-            route for route in data["routes"] if route["name"] == "system"
+            route for route in data["routes"] if route["name"] == "manage"
         )
         user_route = next(
-            child for child in system_route["children"] if child["name"] == "manage_user"
+            child
+            for child in system_route["children"]
+            if child["name"] == "manage_user"
         )
         self.assertEqual(user_route["meta"]["localIcon"], "logo")
         self.assertNotIn("icon", user_route["meta"])
@@ -1132,9 +1323,7 @@ class DynamicRouteTests(TestCase):
     def test_routes_drops_unmappable_legacy_components(self):
         # 前端无对应页面的旧组件（如 cmdb/host/index）应降级为无组件，避免动态路由解析失败
         data = self._get_routes()
-        cmdb_route = next(
-            route for route in data["routes"] if route["name"] == "Cmdb"
-        )
+        cmdb_route = next(route for route in data["routes"] if route["name"] == "cmdb")
         host_route = next(
             child for child in cmdb_route["children"] if child["name"] == "cmdb_host"
         )
@@ -1152,7 +1341,7 @@ class DynamicRouteTests(TestCase):
 
         pages = response.data["data"]
         self.assertIsInstance(pages, list)
-        self.assertIn("system/user/index", pages)
+        self.assertIn("manage_user", pages)
         # 目录组件（Layout/ParentView）不应出现在页面列表
         self.assertNotIn("Layout", pages)
         self.assertNotIn("ParentView", pages)
@@ -1160,11 +1349,17 @@ class DynamicRouteTests(TestCase):
 
 class MenuRouteMetaSerializerTests(TestCase):
     def test_icon_identifier_is_not_a_valid_external_link(self):
-        serializer = MenuSerializer(data={
-            "type": "M", "routeName": "Config", "routePath": "config",
-            "title": "系统配置", "component": "system/config/index",
-            "href": "carbon:settings-edit", "sort": 7,
-        })
+        serializer = MenuSerializer(
+            data={
+                "type": "M",
+                "routeName": "Config",
+                "routePath": "config",
+                "title": "系统配置",
+                "component": "system/config/index",
+                "href": "carbon:settings-edit",
+                "sort": 7,
+            }
+        )
         self.assertFalse(serializer.is_valid())
         self.assertIn("href", serializer.errors)
 

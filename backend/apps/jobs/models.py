@@ -20,7 +20,11 @@ class ExecutionRequestKey(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["owner", "key", "path"], name="unique_execution_request_key")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["owner", "key", "path"], name="unique_execution_request_key"
+            )
+        ]
 
 
 class WorkerPool(StandardModelMixin):
@@ -172,6 +176,7 @@ class WorkflowTaskTicket(ProtectedDefinitionInputsMixin, StandardModelMixin):
         blank=True,
     )
     input_vars = models.JSONField(default=dict, blank=True)
+    zone_targets = models.JSONField(default=dict, blank=True)
     secret_input_vars_encrypted = models.TextField(blank=True, default="")
     host_ids = models.JSONField(default=list, blank=True)
     group_ids = models.JSONField(default=list, blank=True)
@@ -193,11 +198,15 @@ class WorkflowTaskTicket(ProtectedDefinitionInputsMixin, StandardModelMixin):
     host_strategy = models.CharField(
         max_length=16,
         choices=HostStrategy.choices,
-        default=None, null=True, blank=True,
+        default=None,
+        null=True,
+        blank=True,
     )
     forks = models.PositiveIntegerField(default=None, null=True, blank=True)
     serial_batch = models.PositiveIntegerField(default=None, null=True, blank=True)
-    max_fail_percentage = models.PositiveIntegerField(default=None, null=True, blank=True)
+    max_fail_percentage = models.PositiveIntegerField(
+        default=None, null=True, blank=True
+    )
     timeout_seconds = models.PositiveIntegerField(default=None, null=True, blank=True)
     remark = models.CharField(max_length=255, blank=True, default="")
     run_count = models.PositiveIntegerField(default=0)
@@ -281,11 +290,15 @@ class ScheduledJob(ProtectedDefinitionInputsMixin, StandardModelMixin):
     host_strategy = models.CharField(
         max_length=16,
         choices=HostStrategy.choices,
-        default=None, null=True, blank=True,
+        default=None,
+        null=True,
+        blank=True,
     )
     forks = models.PositiveIntegerField(default=None, null=True, blank=True)
     serial_batch = models.PositiveIntegerField(default=None, null=True, blank=True)
-    max_fail_percentage = models.PositiveIntegerField(default=None, null=True, blank=True)
+    max_fail_percentage = models.PositiveIntegerField(
+        default=None, null=True, blank=True
+    )
     timeout_seconds = models.PositiveIntegerField(default=None, null=True, blank=True)
     queue_timeout_seconds = models.PositiveIntegerField(default=120)
     enabled = models.BooleanField(default=True)

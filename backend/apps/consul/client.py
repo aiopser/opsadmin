@@ -75,7 +75,16 @@ class ConsulClient:
     def __init__(self, connection):
         self.connection = connection
 
-    def _request(self, method, path, payload=None, params=None, data=None, allow_404=False, max_bytes=None):
+    def _request(
+        self,
+        method,
+        path,
+        payload=None,
+        params=None,
+        data=None,
+        allow_404=False,
+        max_bytes=None,
+    ):
         connection = self.connection
         if not connection.is_active:
             raise ConsulError("Consul 连接已停用")
@@ -229,7 +238,11 @@ class ConsulClient:
             allow_404=True,
             max_bytes=KV_MAX_RESPONSE_BYTES,
         )
-        entry = data[0] if isinstance(data, list) and data and isinstance(data[0], dict) else None
+        entry = (
+            data[0]
+            if isinstance(data, list) and data and isinstance(data[0], dict)
+            else None
+        )
         if entry is None:
             raise ConsulError("KV 不存在或已被删除")
         raw = entry.get("Value")
@@ -248,7 +261,7 @@ class ConsulClient:
             "flags": _entry_index(entry, "Flags"),
         }
 
-    def kv_write(self, key, value):
+    def kv_write(self, key, value, modify_index=None):
         """写入单个 Key（PUT upsert，consul-template 会 watch 变更并热加载）。"""
         key = self._check_kv_key(key)
         if key.endswith("/"):
@@ -257,7 +270,12 @@ class ConsulClient:
             raise ConsulError("KV 值必须是文本")
         if len(value.encode("utf-8")) > KV_MAX_VALUE_BYTES:
             raise ConsulError("KV 值超过 1MB 大小限制")
-        result = self._request("PUT", "/kv/" + quote(key, safe=""), data=value)
+        params = {"cas": modify_index} if modify_index is not None else None
+        result = self._request(
+            "PUT", "/kv/" + quote(key, safe=""), data=value, params=params
+        )
+        if result is False and modify_index is not None:
+            raise ConsulError("KV 已被其他操作更改，请重新读取后再保存")
         if result is not True:
             raise ConsulError("KV 写入失败，请检查 Consul ACL 写权限")
         return True

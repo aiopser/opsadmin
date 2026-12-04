@@ -2,6 +2,7 @@
 import { computed, onUnmounted, ref, shallowRef, watch } from 'vue';
 import type { ConsulConnection, HostImportInput, HostImportPreview } from '@/service/api/monitoring';
 import { commitHostImport, previewHostImport } from '@/service/api/monitoring';
+import { $t } from '@/locales';
 
 defineOptions({ name: 'MonitoringHostImportDrawer' });
 
@@ -79,15 +80,15 @@ function validNumericConfig() {
 }
 async function readPreview() {
   if (!validNumericConfig()) {
-    window.$message?.warning('请填写有效的整数端口和同步间隔');
+    window.$message?.warning($t('page.monitoring.targets.import.invalidNumeric'));
     return;
   }
   if (!connectionId.value || !selectedHosts.value.length) {
-    window.$message?.warning('请选择连接和主机');
+    window.$message?.warning($t('page.monitoring.targets.import.selectConnectionAndHosts'));
     return;
   }
   if (selectedHosts.value.length > 200) {
-    window.$message?.warning('每次最多接入 200 台主机');
+    window.$message?.warning($t('page.monitoring.targets.import.tooManyHosts'));
     return;
   }
   sequence += 1;
@@ -99,7 +100,7 @@ async function readPreview() {
     const { data, error } = await previewHostImport(input);
     if (requestId !== sequence || !props.visible) return;
     if (JSON.stringify(input) !== JSON.stringify(buildInput())) {
-      window.$message?.warning('配置已变化，请重新预览');
+      window.$message?.warning($t('page.monitoring.targets.import.configChanged'));
       return;
     }
     if (!error && data) {
@@ -133,8 +134,11 @@ async function confirm() {
     }
     if (data) {
       if (data.delivery_failed)
-        window.$message?.warning(`已创建 ${data.created} 个目标，部分注册任务投递失败，请查看记录`);
-      else window.$notification?.success(`已创建 ${data.created} 个目标，跳过 ${data.skipped} 台；请查看同步状态`);
+        window.$message?.warning($t('page.monitoring.targets.import.createdPartialFailed', { created: data.created }));
+      else
+        window.$notification?.success(
+          $t('page.monitoring.targets.import.createdSuccess', { created: data.created, skipped: data.skipped })
+        );
       emit('completed');
       emit('update:visible', false);
     }
@@ -142,17 +146,15 @@ async function confirm() {
     saving.value = false;
   }
 }
+const actionTextMap: Record<string, string> = {
+  create: $t('page.monitoring.targets.import.actions.create'),
+  exists: $t('page.monitoring.targets.import.actions.exists'),
+  duplicate: $t('page.monitoring.targets.import.actions.duplicate'),
+  invalid: $t('page.monitoring.targets.import.actions.invalid')
+};
+
 function actionLabel(value: string) {
-  return (
-    (
-      {
-        create: '新增',
-        exists: '已存在',
-        duplicate: '重复 IP',
-        invalid: '无效'
-      } as Record<string, string>
-    )[value] || value
-  );
+  return actionTextMap[value] || value;
 }
 function close() {
   if (!saving.value) emit('update:visible', false);
@@ -176,7 +178,7 @@ onUnmounted(() => {
 <template>
   <ElDrawer
     v-model="open"
-    title="从主机资产接入监控"
+    :title="$t('page.monitoring.targets.import.title')"
     size="820px"
     :close-on-click-modal="false"
     :close-on-press-escape="!saving"
@@ -184,8 +186,8 @@ onUnmounted(() => {
   >
     <div class="flex-col gap-20px">
       <ElSteps :active="step" finish-status="success" simple>
-        <ElStep title="选择主机与配置" />
-        <ElStep title="预览并接入" />
+        <ElStep :title="$t('page.monitoring.targets.import.stepSelect')" />
+        <ElStep :title="$t('page.monitoring.targets.import.stepPreview')" />
       </ElSteps>
       <ElForm
         v-if="step === 0"
@@ -196,9 +198,16 @@ onUnmounted(() => {
       >
         <ElFormItem required>
           <template #label>
-            <FormLabelHelp label="Consul 连接" :help="['主机服务将注册到该 Agent；停用的连接不可选择。']" />
+            <FormLabelHelp
+              :label="$t('page.monitoring.targets.import.connection')"
+              :help="[$t('page.monitoring.targets.import.connectionHelp')]"
+            />
           </template>
-          <ElSelect v-model="connectionId" class="w-full" placeholder="请选择连接">
+          <ElSelect
+            v-model="connectionId"
+            class="w-full"
+            :placeholder="$t('page.monitoring.targets.import.connectionPlaceholder')"
+          >
             <ElOption
               v-for="item in connections"
               :key="item.id"
@@ -211,69 +220,89 @@ onUnmounted(() => {
         <ElFormItem required>
           <template #label>
             <FormLabelHelp
-              label="主机"
-              :help="['仅可选择已启用 SSH 的 Linux 主机；批量接入共用相同的端口与同步设置。']"
+              :label="$t('page.monitoring.targets.import.host')"
+              :help="[$t('page.monitoring.targets.import.hostHelp')]"
             />
           </template>
           <div class="flex items-center gap-12px">
-            <ElButton @click="chooseHosts">选择主机</ElButton>
-            <span>已选 {{ selectedHosts.length }} 台</span>
+            <ElButton @click="chooseHosts">{{ $t('page.monitoring.targets.import.selectHosts') }}</ElButton>
+            <span>{{ $t('page.monitoring.targets.import.selectedCount', { count: selectedHosts.length }) }}</span>
           </div>
         </ElFormItem>
         <ElFormItem>
           <template #label>
             <FormLabelHelp
-              label="监控地址"
-              :help="['注册服务时使用 CMDB 内网或外网 IP；缺失所选 IP 的主机在同步时跳过。']"
+              :label="$t('page.monitoring.targets.import.address')"
+              :help="[$t('page.monitoring.targets.import.addressHelp')]"
             />
           </template>
           <ElRadioGroup v-model="addressSource">
-            <ElRadio value="internal">内网 IP</ElRadio>
-            <ElRadio value="external">外网 IP</ElRadio>
+            <ElRadio value="internal">{{ $t('page.monitoring.targets.import.internalIp') }}</ElRadio>
+            <ElRadio value="external">{{ $t('page.monitoring.targets.import.externalIp') }}</ElRadio>
           </ElRadioGroup>
         </ElFormItem>
-        <ElFormItem label="Exporter 端口">
+        <ElFormItem :label="$t('page.monitoring.targets.import.port')">
           <div>
             <ElInputNumber v-model="port" :min="1" :max="65535" controls-position="right" />
             <p class="mt-6px text-12px text-[var(--el-text-color-secondary)]">
-              需要预先部署主机 Exporter；不同端口的主机请分批接入。
+              {{ $t('page.monitoring.targets.import.portHint') }}
             </p>
           </div>
         </ElFormItem>
-        <ElFormItem label="定时同步">
+        <ElFormItem :label="$t('page.monitoring.targets.import.interval')">
           <div>
             <ElInputNumber v-model="interval" :min="0" :max="10080" controls-position="right" />
-            <span class="ml-8px">分钟</span>
+            <span class="ml-8px">{{ $t('page.monitoring.targets.import.intervalUnit') }}</span>
             <p class="mt-6px text-12px text-[var(--el-text-color-secondary)]">
-              0 为关闭，启用后由当前账号授权执行；不会自动纳管以后新增的资产。
+              {{ $t('page.monitoring.targets.import.intervalHint') }}
             </p>
           </div>
         </ElFormItem>
-        <ElFormItem label="跟随资产 IP">
+        <ElFormItem :label="$t('page.monitoring.targets.import.followHostAddress')">
           <div>
             <ElRadioGroup v-model="followAddress">
-              <ElRadio :value="false">保持当前地址</ElRadio>
-              <ElRadio :value="true">跟随所选 IP</ElRadio>
+              <ElRadio :value="false">{{ $t('page.monitoring.targets.import.keepAddress') }}</ElRadio>
+              <ElRadio :value="true">{{ $t('page.monitoring.targets.import.followSelectedIp') }}</ElRadio>
             </ElRadioGroup>
             <p class="mt-6px text-12px text-[var(--el-text-color-secondary)]">
-              启用定时同步后生效。资产失效或缺少所选 IP 时跳过，不注销旧服务。
+              {{ $t('page.monitoring.targets.import.followHostAddressHint') }}
             </p>
           </div>
         </ElFormItem>
       </ElForm>
       <template v-else>
         <p class="text-12px text-[var(--el-text-color-secondary)]">
-          可新增 {{ preview?.create_count || 0 }} 台，跳过
-          {{ preview?.skip_count || 0 }}
-          台。已有目标保留原配置；确认后创建目标并提交注册，不安装 Exporter。
+          {{
+            $t('page.monitoring.targets.import.previewSummary', {
+              create: preview?.create_count || 0,
+              skip: preview?.skip_count || 0
+            })
+          }}
         </p>
         <ElTable :data="previewRows" border>
-          <ElTableColumn prop="name" label="主机" min-width="150" align="center" show-overflow-tooltip />
-          <ElTableColumn prop="address" label="监控地址" min-width="140" align="center" />
-          <ElTableColumn label="处理" width="100" align="center">
+          <ElTableColumn
+            prop="name"
+            :label="$t('page.monitoring.targets.import.host')"
+            min-width="150"
+            align="center"
+            show-overflow-tooltip
+          />
+          <ElTableColumn
+            prop="address"
+            :label="$t('page.monitoring.targets.import.address')"
+            min-width="140"
+            align="center"
+          />
+          <ElTableColumn :label="$t('page.monitoring.targets.import.action')" width="100" align="center">
             <template #default="{ row }">{{ actionLabel(row.action) }}</template>
           </ElTableColumn>
-          <ElTableColumn prop="reason" label="说明" min-width="230" align="center" show-overflow-tooltip />
+          <ElTableColumn
+            prop="reason"
+            :label="$t('page.monitoring.targets.import.reason')"
+            min-width="230"
+            align="center"
+            show-overflow-tooltip
+          />
         </ElTable>
         <ElPagination
           v-model:current-page="page"
@@ -285,11 +314,15 @@ onUnmounted(() => {
       </template>
     </div>
     <template #footer>
-      <ElButton :disabled="saving" @click="close">取消</ElButton>
-      <ElButton v-if="step === 1" :disabled="saving" @click="back">上一步</ElButton>
-      <ElButton v-if="step === 0" type="primary" :loading="loading" @click="readPreview">读取并预览</ElButton>
+      <ElButton :disabled="saving" @click="close">{{ $t('common.cancel') }}</ElButton>
+      <ElButton v-if="step === 1" :disabled="saving" @click="back">
+        {{ $t('page.monitoring.targets.import.previous') }}
+      </ElButton>
+      <ElButton v-if="step === 0" type="primary" :loading="loading" @click="readPreview">
+        {{ $t('page.monitoring.targets.import.readAndPreview') }}
+      </ElButton>
       <ElButton v-else type="primary" :loading="saving" :disabled="!preview?.create_count" @click="confirm">
-        确认接入 · {{ preview?.create_count || 0 }} 台
+        {{ $t('page.monitoring.targets.import.confirmImport', { count: preview?.create_count || 0 }) }}
       </ElButton>
     </template>
     <HostSelectModal v-model:visible="hostsVisible" :selected-hosts="selectedHosts" @confirm="confirmHosts" />

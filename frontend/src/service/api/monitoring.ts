@@ -69,6 +69,7 @@ export interface MonitoringTarget extends MonitoringTargetInput {
   service_id: string;
   registered: boolean;
   registration_uncertain: boolean;
+  enrollment_policy_name?: string;
   sync_state: string;
   synced_at: string | null;
 }
@@ -112,14 +113,18 @@ export const getConsulKvKeys = (id: number, prefix: string) =>
   request<{ keys: string[] }>({ url: `${connections}/${id}/kv`, params: { prefix } });
 export const getConsulKvValue = (id: number, key: string) =>
   request<ConsulKvValue>({ url: `${connections}/${id}/kv-value`, params: { key } });
-export const updateConsulKv = (id: number, key: string, value: string) =>
-  request<{ ok: boolean }>({ url: `${connections}/${id}/kv-write`, method: 'post', data: { key, value } });
+export const updateConsulKv = (id: number, data: { key: string; value: string; modify_index?: number }) =>
+  request<{ ok: boolean }>({
+    url: `${connections}/${id}/kv-write`,
+    method: 'post',
+    data
+  });
 export const deleteConsulKv = (id: number, key: string) =>
   request<{ ok: boolean }>({ url: `${connections}/${id}/kv-delete`, method: 'delete', data: { key } });
-export const getMonitoringTargets = (page: number, search: string) =>
+export const getMonitoringTargets = (page: number, search: string, size = 20) =>
   request<Page<MonitoringTarget>>({
     url: targets,
-    params: { pageNum: page, pageSize: 20, search }
+    params: { pageNum: page, pageSize: size, search }
   });
 export const saveMonitoringTarget = (id: number | undefined, data: MonitoringTargetInput) =>
   request<MonitoringTarget>({
@@ -135,10 +140,10 @@ export const syncMonitoringTarget = (id: number, operation: 'sync' | 'deregister
     url: `${targets}/${id}/${operation}`,
     method: 'post'
   });
-export const getMonitoringRecords = (target: number, page: number) =>
+export const getMonitoringRecords = (target: number, page: number, size = 20) =>
   request<Page<MonitoringSyncRecord>>({
     url: '/api/v1/monitoring/sync-records',
-    params: { target, pageNum: page, pageSize: 20 }
+    params: { target, pageNum: page, pageSize: size }
   });
 export const getPrometheusConfig = (connection: number) =>
   request<{ config: string; note: string }>({
@@ -212,6 +217,12 @@ export interface ConsulTemplateFile {
   path: string;
   content: string;
   reload_command: string;
+  kv_connection?: number | null;
+  kv_connection_name?: string;
+  kv_connection_active?: boolean;
+  kv_key?: string;
+  rendered_path?: string;
+  reload_target?: string;
   last_deploy_status: string;
   last_deploy_at: string | null;
   last_deploy_message: string;
@@ -225,6 +236,10 @@ export interface ConsulTemplateFileInput {
   path: string;
   content: string;
   reload_command: string;
+  kv_connection?: number | null;
+  kv_key?: string;
+  rendered_path?: string;
+  reload_target?: string;
 }
 
 const templates = '/api/v1/consul/templates';

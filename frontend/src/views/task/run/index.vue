@@ -69,7 +69,10 @@ const {
       label: '目标选择',
       minWidth: 200,
       align: 'center',
-      formatter: row => `主机 ${row.hostIds.length} · 分组 ${row.groupIds.length} · 标签 ${row.tagIds.length}`
+      formatter: row =>
+        row.zoneTargets
+          ? `${row.zoneTargets.projectCode} · ${row.zoneTargets.zoneIds.length} 个区服`
+          : `主机 ${row.hostIds.length} · 分组 ${row.groupIds.length} · 标签 ${row.tagIds.length}`
     },
     { prop: 'runCount', label: '运行次数', width: 90, align: 'center', className: 'tabular-nums' },
     {

@@ -69,7 +69,7 @@ def _ssh_runtime_ro_paths():
     """Expose the worker user's SSH client configuration inside bwrap.
 
     A worker may already have passwordless SSH configured in ``~/.ssh``.
-    JumpServer's isolated runner must preserve that operating-system level
+    The isolated runner must preserve that operating-system level
     trust; otherwise Ansible inside bwrap sees a different filesystem and
     cannot find the worker's private key or known_hosts file.
     """

@@ -5,5 +5,6 @@ export enum SetupStoreId {
   Route = 'route-store',
   Tab = 'tab-store',
   Menu = 'menu-store',
-  SiteConfig = 'site-config-store'
+  SiteConfig = 'site-config-store',
+  GameOps = 'game-ops-store'
 }

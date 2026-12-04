@@ -45,6 +45,23 @@ $radius: 6px;
   border-bottom: 1px solid var(--el-border-color-lighter);
 }
 
+// 通知卡片按类型加左侧色条，强化成功/警告/错误辨识（图标由 Element Plus 按 type 自动渲染）
+.el-notification.app-notification {
+  border-left: 3px solid var(--el-color-info);
+
+  &.app-notification--success {
+    border-left-color: var(--el-color-success);
+  }
+
+  &.app-notification--warning {
+    border-left-color: var(--el-color-warning);
+  }
+
+  &.app-notification--error {
+    border-left-color: var(--el-color-danger);
+  }
+}
+
 .notification-template-help {
   .el-table {
     --el-table-bg-color: transparent;

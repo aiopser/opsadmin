@@ -1,6 +1,7 @@
 import { onScopeDispose, ref } from 'vue';
 import { getConsulRemoteRead, requestConsulRemoteRead } from '@/service/api/monitoring';
 import type { ConsulRemoteRead, ConsulRemoteReadInput } from '@/service/api/monitoring';
+import { $t } from '@/locales';
 
 export function useRemoteRead() {
   const reading = ref(false);
@@ -15,11 +16,11 @@ export function useRemoteRead() {
     if (current !== sequence) return null;
     if (result.status === 'succeeded') return result;
     if (result.status === 'failed' || result.status === 'expired') {
-      window.$message?.error(result.error || '远端文件读取失败');
+      window.$message?.error(result.error || $t('page.monitoring.consulTemplate.read.failed'));
       return null;
     }
     if (attempt >= 90) {
-      window.$message?.warning('读取仍未完成，请检查 Worker 后重试');
+      window.$message?.warning($t('page.monitoring.consulTemplate.read.timeout'));
       return null;
     }
     await new Promise(resolve => {

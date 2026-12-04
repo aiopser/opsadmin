@@ -47,13 +47,13 @@ urlpatterns = [
     path("api/", include("apps.cmdb.urls")),
     path("api/", include("apps.consul.urls")),
     path("api/", include("apps.monitoring.urls")),
-    path("api/", include("apps.integrations.urls")),
     path("api/", include("apps.security.urls")),
     path("api/", include("apps.provisioning.urls")),
     path("api/", include("apps.automation.urls")),
     path("api/", include("apps.jobs.urls")),
     path("api/", include("apps.audit_center.urls")),
     path("api/", include("apps.wiki.urls")),
+    path("api/", include("apps.game_ops.urls")),
 ]
 
 if not settings.DEBUG:

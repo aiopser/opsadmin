@@ -39,14 +39,10 @@ class _SeedCache:
     def __init__(self):
         self.permissions = {p.code: p for p in Permission.objects.all()}
         self.menus = {m.name: m for m in Menu.objects.all()}
-        self.menu_buttons = {
-            (b.menu_id, b.code): b for b in MenuButton.objects.all()
-        }
+        self.menu_buttons = {(b.menu_id, b.code): b for b in MenuButton.objects.all()}
         self.configs = {c.config_key: c for c in SystemConfig.objects.all()}
         self.dict_types = {t.dict_code: t for t in DictType.objects.all()}
-        self.dict_items = {
-            (i.dict_type_id, i.value): i for i in DictItem.objects.all()
-        }
+        self.dict_items = {(i.dict_type_id, i.value): i for i in DictItem.objects.all()}
         # 同一组 code 集合的 API 权限查询结果按 tuple(code) 记忆化
         self._api_perm_ids_by_codes = {}
 
@@ -140,7 +136,8 @@ def _upsert_menu(
         # Layout synchronization repairs structure/order, not visual choices.
         defaults["icon"] = menu.icon
         defaults["show_icon"] = menu.show_icon
-        if not sync_menu_layout:
+        moved = menu.pid_id != getattr(parent, "pk", None)
+        if not sync_menu_layout and not (moved and definition.get("reorder_on_move")):
             defaults["order"] = menu.order
         if any(getattr(menu, field) != value for field, value in defaults.items()):
             for field, value in defaults.items():
@@ -330,8 +327,7 @@ def _seed_dicts():
             )
             cache.dict_types[dict_type.dict_code] = dict_type
         elif any(
-            getattr(dict_type, field) != value
-            for field, value in type_defaults.items()
+            getattr(dict_type, field) != value for field, value in type_defaults.items()
         ):
             for field, value in type_defaults.items():
                 setattr(dict_type, field, value)
@@ -361,7 +357,9 @@ def _seed_dicts():
     return items
 
 
-def _prune_stale_seed_data(seed_permission_codes, seed_menu_names, seed_button_assignments):
+def _prune_stale_seed_data(
+    seed_permission_codes, seed_menu_names, seed_button_assignments
+):
     Menu.objects.exclude(name__in=seed_menu_names).delete()
     cache = _get_seed_cache()
     valid_button_ids = {
@@ -378,11 +376,19 @@ def _prune_stale_seed_data(seed_permission_codes, seed_menu_names, seed_button_a
 
 
 def _migrate_legacy_menu_role_permissions():
+    seed_menu_names = set(_seed_menu_names())
     for legacy_code, replacement_code in LEGACY_MENU_PERMISSION_REPLACEMENTS.items():
         roles = list(Role.objects.filter(permission__code=legacy_code).distinct())
         if not roles:
             continue
-        replacement_menu = Menu.objects.get(permission__code=replacement_code)
+        # 残留的旧菜单行尚未清理，同一菜单权限码可能对应多行，只取当前种子内的菜单
+        candidates = Menu.objects.filter(permission__code=replacement_code)
+        replacement_menu = next(
+            (menu for menu in candidates if menu.name in seed_menu_names),
+            candidates.first(),
+        )
+        if replacement_menu is None:
+            continue
         replacement_permissions = list(replacement_menu.get_effective_permissions())
         for role in roles:
             role.permission.add(*replacement_permissions)
@@ -390,9 +396,7 @@ def _migrate_legacy_menu_role_permissions():
 
 def _migrate_moved_cmdb_button_roles():
     """保留已有来源写权限角色在拆分菜单后的页面访问权。"""
-    for menu_name, button_prefix in (
-        ("cmdb_source", "cmdb.asset_source:"),
-    ):
+    for menu_name, button_prefix in (("cmdb_source", "cmdb.asset_source:"),):
         menu = _get_seed_cache().menus[menu_name]
         read_permissions = list(menu.permission.all())
         roles = Role.objects.filter(
@@ -510,10 +514,18 @@ def seed_system_settings(bind_superusers=True, sync_menu_layout=False):
         seed_button_assignments = _seed_button_assignments()
         seed_permission_codes = _seed_permission_codes()
         api_permissions = _seed_api_permissions()
+        rules_menu_is_new = not Permission.objects.filter(
+            code="menu.monitoring.rules"
+        ).exists()
         menu_permissions = _seed_menu_permissions()
         _seed_menus(menu_permissions, sync_menu_layout=sync_menu_layout)
         _migrate_legacy_menu_role_permissions()
         _migrate_moved_cmdb_button_roles()
+        if rules_menu_is_new:
+            for role in Role.objects.filter(
+                permission__code="menu.monitoring.consul_template"
+            ):
+                role.permission.add(menu_permissions["menu.monitoring.rules"])
         _prune_stale_seed_data(
             seed_permission_codes, seed_menu_names, seed_button_assignments
         )

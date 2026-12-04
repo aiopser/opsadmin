@@ -1,1 +1,1 @@
-"""Workflow-facing adapters built on the JumpServer execution engine."""
+"""Workflow-facing adapters built on the vendored Ansible execution engine."""

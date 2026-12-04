@@ -4,12 +4,15 @@ import { useNow } from '@vueuse/core';
 import type { FormInstance, FormRules } from 'element-plus';
 import { confirmResourceResolution, previewResourceResolution } from '@/service/api/provisioning';
 import type { ResolutionConfirmation, ResolutionPreview, ResourceApplication } from '@/service/api/provisioning';
+import { useAuth } from '@/hooks/business/auth';
 import { formatLocalDateTime } from '@/utils/common';
+import { $t } from '@/locales';
 
 defineOptions({ name: 'ProvisioningManualResolution' });
 
 const props = defineProps<{ record: ResourceApplication }>();
 const emit = defineEmits<{ updated: [] }>();
+const { hasAuth } = useAuth();
 
 const now = useNow({ interval: 1000 });
 const visible = ref(false);
@@ -25,14 +28,27 @@ const acknowledged = ref(false);
 const formModel = computed(() => ({ evidenceReference: evidenceReference.value, comment: comment.value }));
 const rules: FormRules<Pick<ResolutionConfirmation, 'evidenceReference' | 'comment'>> = {
   evidenceReference: [
-    { required: true, whitespace: true, max: 300, message: '请填写工单或外部证据编号', trigger: 'blur' }
+    {
+      required: true,
+      whitespace: true,
+      max: 300,
+      message: $t('page.task.provisioning.resolution.evidenceReferenceRequired'),
+      trigger: 'blur'
+    }
   ],
   comment: [
-    { required: true, whitespace: true, max: 500, message: '请说明云端清单与执行结果的核实依据', trigger: 'blur' }
+    {
+      required: true,
+      whitespace: true,
+      max: 500,
+      message: $t('page.task.provisioning.resolution.commentRequired'),
+      trigger: 'blur'
+    }
   ]
 };
 const canResolve = computed(
   () =>
+    hasAuth('provisioning.request:resolution') &&
     props.record.execution_status === 'needs_reconciliation' &&
     props.record.allowed_actions.includes('resolution-preview') &&
     props.record.allowed_actions.includes('resolution-confirm')
@@ -76,12 +92,12 @@ async function loadPreview() {
     const result = await previewResourceResolution(id);
     if (!isCurrent(id, current)) return;
     if (result.error) {
-      errorMessage.value = result.error.response?.data?.msg || '云资源证据暂时无法校验，请稍后重新核实。';
+      errorMessage.value = result.error.response?.data?.msg || $t('page.task.provisioning.resolution.previewFailed');
       return;
     }
     preview.value = result.data;
   } catch {
-    if (isCurrent(id, current)) errorMessage.value = '核实请求未完成，请检查连接后重新核实。';
+    if (isCurrent(id, current)) errorMessage.value = $t('page.task.provisioning.resolution.previewInterrupted');
   } finally {
     if (isCurrent(id, current)) previewLoading.value = false;
   }
@@ -119,17 +135,17 @@ async function confirm() {
     if (result.error) {
       preview.value = undefined;
       acknowledged.value = false;
-      errorMessage.value = result.error.response?.data?.msg || '结案确认未通过，请重新核实云资源证据。';
+      errorMessage.value = result.error.response?.data?.msg || $t('page.task.provisioning.resolution.confirmFailed');
       return;
     }
     visible.value = false;
-    window.$notification?.success('已核实创建结果，现有实例已纳管并结案');
+    window.$notification?.success($t('page.task.provisioning.resolution.success'));
     emit('updated');
   } catch {
     if (!isCurrent(id, current)) return;
     preview.value = undefined;
     acknowledged.value = false;
-    errorMessage.value = '确认响应未完成，请刷新申请状态后重新核实。';
+    errorMessage.value = $t('page.task.provisioning.resolution.confirmInterrupted');
   } finally {
     if (isCurrent(id, current)) submitting.value = false;
   }
@@ -147,10 +163,10 @@ onScopeDispose(invalidate);
 
 <template>
   <div v-if="canResolve" class="flex justify-end">
-    <ElButton @click="open">人工核实结案</ElButton>
+    <ElButton @click="open">{{ $t('page.task.provisioning.resolution.trigger') }}</ElButton>
     <ElDialog
       v-model="visible"
-      title="人工核实创建结果"
+      :title="$t('page.task.provisioning.resolution.title')"
       width="min(920px, calc(100vw - 48px))"
       append-to-body
       :close-on-click-modal="false"
@@ -159,49 +175,92 @@ onScopeDispose(invalidate);
     >
       <div class="flex-col gap-20px">
         <ElAlert
-          title="逐一核对现有实例与外部证据后，再确认纳管并结案。"
-          description="仅处理已有执行的创建结果，不会重新创建主机。缺少完整状态证据、备份或实例时，申请继续保留待核实。"
+          :title="$t('page.task.provisioning.resolution.alertTitle')"
+          :description="$t('page.task.provisioning.resolution.alertDescription')"
           type="warning"
           :closable="false"
           show-icon
         />
         <ElDescriptions :column="2" border>
-          <ElDescriptionsItem label="申请">{{ record.name }} · #{{ record.id }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="云账号">{{ record.source_name }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="地域">{{ record.region }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="申请数量">{{ record.parameters.count }} 台</ElDescriptionsItem>
+          <ElDescriptionsItem :label="$t('page.task.provisioning.resolution.request')">
+            {{ record.name }} · #{{ record.id }}
+          </ElDescriptionsItem>
+          <ElDescriptionsItem :label="$t('page.task.provisioning.cloudAccount')">
+            {{ record.source_name }}
+          </ElDescriptionsItem>
+          <ElDescriptionsItem :label="$t('page.task.provisioning.region')">{{ record.region }}</ElDescriptionsItem>
+          <ElDescriptionsItem :label="$t('page.task.provisioning.resolution.requestCount')">
+            {{ $t('page.task.provisioning.hostCount', { count: record.parameters.count }) }}
+          </ElDescriptionsItem>
         </ElDescriptions>
         <ElSkeleton v-if="previewLoading" :rows="5" animated />
         <ElAlert
           v-if="errorMessage"
           :title="errorMessage"
-          description="请保留工单和执行归档，修复上述问题后重新核实。"
+          :description="$t('page.task.provisioning.resolution.errorDescription')"
           type="error"
           :closable="false"
           show-icon
         />
         <template v-if="preview">
           <ElDescriptions :column="2" border>
-            <ElDescriptionsItem label="状态证据版本">#{{ preview.stateVersionId }}</ElDescriptionsItem>
-            <ElDescriptionsItem label="状态序列">{{ preview.serial }}</ElDescriptionsItem>
-            <ElDescriptionsItem label="状态证据摘要" :span="2">
+            <ElDescriptionsItem :label="$t('page.task.provisioning.resolution.stateVersionId')">
+              #{{ preview.stateVersionId }}
+            </ElDescriptionsItem>
+            <ElDescriptionsItem :label="$t('page.task.provisioning.resolution.stateSerial')">
+              {{ preview.serial }}
+            </ElDescriptionsItem>
+            <ElDescriptionsItem :label="$t('page.task.provisioning.resolution.stateDigest')" :span="2">
               <span class="break-all text-12px font-mono">{{ preview.stateDigest }}</span>
             </ElDescriptionsItem>
-            <ElDescriptionsItem label="预览有效期" :span="2">
+            <ElDescriptionsItem :label="$t('page.task.provisioning.resolution.previewExpiresAt')" :span="2">
               {{ formatLocalDateTime(preview.expiresAt) }}
             </ElDescriptionsItem>
           </ElDescriptions>
           <div class="flex-col gap-8px">
-            <span>云端已核实 {{ preview.instanceIds.length }} 台实例</span>
+            <span>
+              {{ $t('page.task.provisioning.resolution.verifiedInstances', { count: preview.instanceIds.length }) }}
+            </span>
             <ElTable :data="preview.observedAssets" border max-height="280">
-              <ElTableColumn prop="instanceId" label="实例 ID" min-width="170" show-overflow-tooltip />
-              <ElTableColumn prop="hostname" label="主机名称" min-width="130" show-overflow-tooltip />
-              <ElTableColumn prop="internal_ip" label="私网 IP" min-width="140" align="center" />
-              <ElTableColumn prop="os_family" label="系统" width="100" align="center" />
-              <ElTableColumn prop="cloud_state" label="云运行状态" min-width="110" align="center" />
+              <ElTableColumn
+                prop="instanceId"
+                :label="$t('page.task.provisioning.resolution.instanceId')"
+                min-width="170"
+                show-overflow-tooltip
+              />
+              <ElTableColumn
+                prop="hostname"
+                :label="$t('page.task.provisioning.resolution.hostname')"
+                min-width="130"
+                show-overflow-tooltip
+              />
+              <ElTableColumn
+                prop="internal_ip"
+                :label="$t('page.task.provisioning.resolution.internalIp')"
+                min-width="140"
+                align="center"
+              />
+              <ElTableColumn
+                prop="os_family"
+                :label="$t('page.task.provisioning.resolution.os')"
+                width="100"
+                align="center"
+              />
+              <ElTableColumn
+                prop="cloud_state"
+                :label="$t('page.task.provisioning.resolution.cloudState')"
+                min-width="110"
+                align="center"
+              />
             </ElTable>
           </div>
-          <ElAlert v-if="expired" title="证据预览已过期，请重新核实。" type="warning" :closable="false" show-icon />
+          <ElAlert
+            v-if="expired"
+            :title="$t('page.task.provisioning.resolution.expired')"
+            type="warning"
+            :closable="false"
+            show-icon
+          />
         </template>
         <ElForm
           ref="form"
@@ -212,33 +271,37 @@ onScopeDispose(invalidate);
           label-suffix="："
           require-asterisk-position="left"
         >
-          <ElFormItem label="外部证据编号" prop="evidenceReference">
+          <ElFormItem :label="$t('page.task.provisioning.resolution.evidenceReference')" prop="evidenceReference">
             <ElInput
               v-model="evidenceReference"
               maxlength="300"
-              placeholder="例如 INC-20261023-001 或内部核实工单链接"
+              :placeholder="$t('page.task.provisioning.resolution.evidenceReferencePlaceholder')"
             />
           </ElFormItem>
-          <ElFormItem label="核实说明" prop="comment">
+          <ElFormItem :label="$t('page.task.provisioning.resolution.comment')" prop="comment">
             <ElInput
               v-model="comment"
               type="textarea"
               :rows="3"
               maxlength="500"
               show-word-limit
-              placeholder="说明云控制台、实例清单与执行状态相符的核实依据"
+              :placeholder="$t('page.task.provisioning.resolution.commentPlaceholder')"
             />
           </ElFormItem>
           <ElFormItem>
-            <ElCheckbox v-model="acknowledged">已将实例清单与云控制台、工单证据逐一核对</ElCheckbox>
+            <ElCheckbox v-model="acknowledged">
+              {{ $t('page.task.provisioning.resolution.acknowledged') }}
+            </ElCheckbox>
           </ElFormItem>
         </ElForm>
       </div>
       <template #footer>
-        <ElButton :disabled="submitting" @click="close">取消</ElButton>
-        <ElButton :disabled="submitting" :loading="previewLoading" @click="loadPreview">重新核实</ElButton>
+        <ElButton :disabled="submitting" @click="close">{{ $t('common.cancel') }}</ElButton>
+        <ElButton :disabled="submitting" :loading="previewLoading" @click="loadPreview">
+          {{ $t('page.task.provisioning.resolution.recheck') }}
+        </ElButton>
         <ElButton type="primary" :disabled="!canConfirm" :loading="submitting" @click="confirm">
-          确认纳管并结案
+          {{ $t('page.task.provisioning.resolution.confirm') }}
         </ElButton>
       </template>
     </ElDialog>

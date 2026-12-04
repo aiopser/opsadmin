@@ -1,17 +1,19 @@
+import { $t } from '@/locales';
+
 export const statusLabels: Readonly<Record<string, string>> = {
-  not_started: '未开始',
-  pending: '待处理',
-  queued: '排队中',
-  running: '进行中',
-  ready: '待确认',
-  approved: '已通过',
-  rejected: '已拒绝',
-  not_required: '无需审批',
-  success: '成功',
-  failed: '失败',
-  needs_reconciliation: '结果待核实',
-  partial: '部分纳管',
-  superseded: '已失效'
+  not_started: $t('page.task.provisioning.status.not_started'),
+  pending: $t('page.task.provisioning.status.pending'),
+  queued: $t('page.task.provisioning.status.queued'),
+  running: $t('page.task.provisioning.status.running'),
+  ready: $t('page.task.provisioning.status.ready'),
+  approved: $t('page.task.provisioning.status.approved'),
+  rejected: $t('page.task.provisioning.status.rejected'),
+  not_required: $t('page.task.provisioning.status.not_required'),
+  success: $t('page.task.provisioning.status.success'),
+  failed: $t('page.task.provisioning.status.failed'),
+  needs_reconciliation: $t('page.task.provisioning.status.needs_reconciliation'),
+  partial: $t('page.task.provisioning.status.partial'),
+  superseded: $t('page.task.provisioning.status.superseded')
 };
 
 export function statusLabel(status: string): string {

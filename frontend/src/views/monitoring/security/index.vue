@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
-import { ElMessage } from 'element-plus';
 import type { TableInstance } from 'element-plus';
 import { fetchGetNotificationTemplateList } from '@/service/api/automation';
 import {
@@ -17,6 +16,7 @@ import type {
   SecuritySubscription
 } from '@/service/api/security';
 import { useAuth } from '@/hooks/business/auth';
+import { $t } from '@/locales';
 
 defineOptions({ name: 'MonitoringSecurity' });
 const { hasAuth } = useAuth();
@@ -28,6 +28,10 @@ const loading = ref(false);
 const saving = ref(false);
 const dialog = ref(false);
 const historyDrawer = ref(false);
+const historyRows = shallowRef<SecurityCollection[]>([]);
+const historyTotal = ref(0);
+const historyPage = ref(1);
+const historyPageSize = ref(10);
 const editId = ref<number>();
 const collectingId = ref<number>();
 let pollSequence = 0;
@@ -38,6 +42,31 @@ const advisoryTableRef = shallowRef<TableInstance>();
 const sortBy = ref<SecurityAdvisorySortField>('published');
 const sortOrder = ref<'asc' | 'desc'>('desc');
 const keywords = ref('');
+
+const subscriptionColumns = ref<UI.TableColumnCheck[]>([
+  { prop: 'name', label: $t('page.monitoring.security.name'), checked: true, visible: true },
+  { prop: 'enabled', label: $t('page.monitoring.security.enabledStatus'), checked: true, visible: true },
+  { prop: 'baseline', label: $t('page.monitoring.security.baseline'), checked: true, visible: true },
+  { prop: 'interval', label: $t('page.monitoring.security.intervalMinutes'), checked: true, visible: true },
+  { prop: 'latest', label: $t('page.monitoring.security.latestCollection'), checked: true, visible: true },
+  { prop: 'operate', label: $t('common.operate'), checked: true, visible: true }
+]);
+
+const advisoryColumns = ref<UI.TableColumnCheck[]>([
+  { prop: 'stable_id', label: $t('page.monitoring.security.advisoryId'), checked: true, visible: true },
+  { prop: 'title', label: $t('page.monitoring.security.advisoryName'), checked: true, visible: true },
+  { prop: 'category', label: $t('page.monitoring.security.advisoryCategory'), checked: true, visible: true },
+  { prop: 'source_status', label: $t('page.monitoring.security.advisoryStatus'), checked: true, visible: true },
+  { prop: 'published', label: $t('page.monitoring.security.publishedAt'), checked: true, visible: true }
+]);
+
+function isSubscriptionColumnVisible(prop: string) {
+  return subscriptionColumns.value.some(column => column.prop === prop && column.checked);
+}
+
+function isAdvisoryColumnVisible(prop: string) {
+  return advisoryColumns.value.some(column => column.prop === prop && column.checked);
+}
 const form = ref({
   name: '',
   enabled: false,
@@ -47,11 +76,11 @@ const form = ref({
   receivers: ''
 });
 const severityOptions = [
-  { label: '未评级', value: 'unknown' },
-  { label: '严重', value: 'critical' },
-  { label: '高危', value: 'high' },
-  { label: '中危', value: 'medium' },
-  { label: '低危', value: 'low' }
+  { label: $t('page.monitoring.security.severities.unknown'), value: 'unknown' },
+  { label: $t('page.monitoring.security.severities.critical'), value: 'critical' },
+  { label: $t('page.monitoring.security.severities.high'), value: 'high' },
+  { label: $t('page.monitoring.security.severities.medium'), value: 'medium' },
+  { label: $t('page.monitoring.security.severities.low'), value: 'low' }
 ];
 const latestCollections = computed(() => {
   const map: Record<number, SecurityCollection> = {};
@@ -92,12 +121,14 @@ function handleAdvisorySortChange({ prop, order }: AdvisorySortChange) {
   page.value = 1;
   loadAdvisories();
 }
+const collectionStatusLabels: Record<string, string> = {
+  queued: $t('page.monitoring.security.collectionStatus.queued'),
+  running: $t('page.monitoring.security.collectionStatus.running'),
+  success: $t('page.monitoring.security.collectionStatus.success'),
+  failed: $t('page.monitoring.security.collectionStatus.failed')
+};
 function statusLabel(value: string): string {
-  return (
-    { queued: '等待采集', running: '采集中', success: '已采集', failed: '采集失败' }[
-      value as 'queued' | 'running' | 'success' | 'failed'
-    ] ?? value
-  );
+  return collectionStatusLabels[value] ?? value;
 }
 function statusTagType(value: SecurityCollection['status']): 'info' | 'warning' | 'success' | 'danger' {
   const tags = { queued: 'info', running: 'warning', success: 'success', failed: 'danger' } as const;
@@ -136,14 +167,25 @@ async function refresh() {
 }
 async function openHistoryDrawer() {
   historyDrawer.value = true;
-  const { data } = await getSecurityCollections();
-  if (data) collections.value = data.list;
+  historyPage.value = 1;
+  await loadHistory();
+}
+async function loadHistory() {
+  const { data } = await getSecurityCollections(historyPage.value, historyPageSize.value);
+  if (data) {
+    historyRows.value = data.list;
+    historyTotal.value = data.total;
+  }
+}
+function handleHistorySizeChange() {
+  historyPage.value = 1;
+  loadHistory();
 }
 function openEditor(row?: SecuritySubscription) {
   editId.value = row?.id;
   keywords.value = row?.keywords.join(', ') ?? '';
   form.value = {
-    name: row?.name ?? '阿里云 AVD 订阅',
+    name: row?.name ?? $t('page.monitoring.security.defaultName'),
     enabled: row?.enabled ?? false,
     interval_minutes: row?.interval_minutes ?? 60,
     severities: row?.severities ?? [],
@@ -158,11 +200,11 @@ function createSubscription() {
 async function save() {
   if (saving.value) return;
   if (form.value.enabled && !hasAuth('security.subscription:collect')) {
-    ElMessage.warning('修改已启用的订阅需要采集执行权限，请先停用再保存');
+    window.$message?.warning($t('page.monitoring.security.enabledSaveDenied'));
     return;
   }
   if (!form.value.name.trim() || (form.value.enabled && !form.value.templateId)) {
-    ElMessage.warning('请填写名称；启用前必须选择通知模板');
+    window.$message?.warning($t('page.monitoring.security.nameOrTemplateRequired'));
     return;
   }
   saving.value = true;
@@ -188,11 +230,11 @@ async function save() {
     dialog.value = false;
     if (isCreate && hasAuth('security.subscription:collect')) {
       await refresh();
-      window.$notification?.success('订阅已创建，正在采集基线公告');
+      window.$notification?.success($t('page.monitoring.security.createdAndCollecting'));
       await collect(data);
       return;
     }
-    window.$notification?.success('订阅已保存');
+    window.$notification?.success($t('page.monitoring.security.saved'));
     await refresh();
   } finally {
     saving.value = false;
@@ -205,7 +247,7 @@ function delay(ms: number) {
 }
 async function pollCollection(recordId: number, sequence: number, attempt = 0): Promise<void> {
   if (attempt >= POLL_MAX_ATTEMPTS) {
-    ElMessage.warning('采集任务仍在排队，请检查 Celery Worker 是否运行');
+    window.$message?.warning($t('page.monitoring.security.queuedTooLong'));
     return;
   }
   await delay(POLL_INTERVAL);
@@ -217,9 +259,9 @@ async function pollCollection(recordId: number, sequence: number, attempt = 0): 
   if (record && record.status !== 'queued' && record.status !== 'running') {
     await loadAdvisories();
     if (record.status === 'success') {
-      window.$notification?.success(`采集完成，共获取 ${record.count} 条公告`);
+      window.$notification?.success($t('page.monitoring.security.collectCompleted', { count: record.count }));
     } else {
-      ElMessage.error(record.error || '采集失败，请查看采集记录');
+      window.$message?.error(record.error || $t('page.monitoring.security.collectFailed'));
     }
     return;
   }
@@ -233,7 +275,7 @@ async function collect(row: SecuritySubscription) {
   try {
     const { data, error } = await collectSecuritySubscription(row.id);
     if (error || !data) return;
-    window.$notification?.success('采集任务已提交，正在等待执行');
+    window.$notification?.success($t('page.monitoring.security.collectSubmitted'));
     await refresh();
     await pollCollection(data.id, sequence);
   } finally {
@@ -252,34 +294,69 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-16px">
-    <ElAlert
-      title="订阅阿里云 AVD 官方漏洞公告。首次采集仅建立基线，后续匹配的新公告和重要变更进入通知队列。此功能不扫描资产。"
-      type="info"
-      :closable="false"
-    />
+  <div class="min-h-500px flex-col-stretch gap-16px overflow-hidden lt-sm:overflow-auto">
+    <ElAlert :title="$t('page.monitoring.security.intro')" type="info" :closable="false" />
     <ElCard v-loading="loading" class="card-wrapper">
-      <div class="mb-16px flex items-center justify-between gap-12px">
-        <span>漏洞公告订阅</span>
-        <div>
-          <ElButton @click="refresh">刷新</ElButton>
-          <ElButton v-if="hasAuth('security.subscription:manage')" type="primary" @click="createSubscription">
-            新建订阅
-          </ElButton>
+      <template #header>
+        <div class="flex items-center justify-between">
+          <p>{{ $t('page.monitoring.security.title') }}</p>
+          <TableHeaderOperation
+            v-model:columns="subscriptionColumns"
+            :loading="loading"
+            :show-add="hasAuth('security.subscription:manage')"
+            :show-batch-delete="false"
+            @add="createSubscription"
+            @refresh="refresh"
+          />
         </div>
-      </div>
+      </template>
       <ElTable :data="subscriptions" border>
-        <ElTableColumn align="center" prop="name" label="订阅名称" min-width="180" />
-        <ElTableColumn align="center" label="启用状态" width="100">
+        <ElTableColumn
+          v-if="isSubscriptionColumnVisible('name')"
+          align="center"
+          prop="name"
+          :label="$t('page.monitoring.security.name')"
+          min-width="180"
+        />
+        <ElTableColumn
+          v-if="isSubscriptionColumnVisible('enabled')"
+          align="center"
+          :label="$t('page.monitoring.security.enabledStatus')"
+          width="100"
+        >
           <template #default="{ row }">
-            <ElTag>{{ row.enabled ? '已启用' : '已停用' }}</ElTag>
+            <ElTag>
+              {{ row.enabled ? $t('page.monitoring.security.enabled') : $t('page.monitoring.security.disabled') }}
+            </ElTag>
           </template>
         </ElTableColumn>
-        <ElTableColumn align="center" label="采集基线" width="140">
-          <template #default="{ row }">{{ row.initialized_at ? '已建立' : '尚未采集' }}</template>
+        <ElTableColumn
+          v-if="isSubscriptionColumnVisible('baseline')"
+          align="center"
+          :label="$t('page.monitoring.security.baseline')"
+          width="140"
+        >
+          <template #default="{ row }">
+            {{
+              row.initialized_at
+                ? $t('page.monitoring.security.baselineEstablished')
+                : $t('page.monitoring.security.baselineMissing')
+            }}
+          </template>
         </ElTableColumn>
-        <ElTableColumn prop="interval_minutes" label="间隔（分钟）" width="130" align="center" />
-        <ElTableColumn align="center" label="最近采集" min-width="200">
+        <ElTableColumn
+          v-if="isSubscriptionColumnVisible('interval')"
+          prop="interval_minutes"
+          :label="$t('page.monitoring.security.intervalMinutes')"
+          width="130"
+          align="center"
+        />
+        <ElTableColumn
+          v-if="isSubscriptionColumnVisible('latest')"
+          align="center"
+          :label="$t('page.monitoring.security.latestCollection')"
+          min-width="200"
+        >
           <template #default="{ row }">
             <div v-if="latestCollections[row.id]" class="flex items-center justify-center gap-8px">
               <ElTag :type="statusTagType(latestCollections[row.id].status)" size="small">
@@ -287,12 +364,19 @@ onUnmounted(() => {
               </ElTag>
               <span class="text-12px text-[var(--el-text-color-secondary)]">{{ row.last_attempt_at }}</span>
             </div>
-            <span v-else>未采集</span>
+            <span v-else>{{ $t('page.monitoring.security.notCollected') }}</span>
           </template>
         </ElTableColumn>
-        <ElTableColumn align="center" label="操作" width="180">
+        <ElTableColumn
+          v-if="isSubscriptionColumnVisible('operate')"
+          align="center"
+          :label="$t('common.operate')"
+          width="180"
+        >
           <template #default="{ row }">
-            <ElButton v-if="hasAuth('security.subscription:manage')" link @click="openEditor(row)">配置</ElButton>
+            <ElButton v-if="hasAuth('security.subscription:manage')" link @click="openEditor(row)">
+              {{ $t('common.config') }}
+            </ElButton>
             <ElButton
               v-if="hasAuth('security.subscription:collect')"
               link
@@ -300,115 +384,220 @@ onUnmounted(() => {
               :disabled="collectingId !== undefined && collectingId !== row.id"
               @click="collect(row)"
             >
-              手动采集
+              {{ $t('page.monitoring.security.collectNow') }}
             </ElButton>
           </template>
         </ElTableColumn>
       </ElTable>
     </ElCard>
-    <ElCard class="card-wrapper">
+    <ElCard class="card-wrapper sm:flex-1-hidden">
       <template #header>
-        <div class="flex items-center justify-between gap-12px">
-          <span>漏洞公告</span>
-          <ElButton @click="openHistoryDrawer">采集记录</ElButton>
+        <div class="flex items-center justify-between">
+          <p>{{ $t('page.monitoring.security.advisoryTitle') }}</p>
+          <div class="flex items-center gap-8px">
+            <ElButton @click="openHistoryDrawer">{{ $t('page.monitoring.security.records') }}</ElButton>
+            <TableHeaderOperation
+              v-model:columns="advisoryColumns"
+              :loading="loading"
+              :show-add="false"
+              :show-batch-delete="false"
+              @refresh="refresh"
+            />
+          </div>
         </div>
       </template>
-      <ElTable
-        ref="advisoryTableRef"
-        :data="advisories"
-        border
-        :default-sort="DEFAULT_ADVISORY_SORT"
-        @sort-change="handleAdvisorySortChange"
-      >
-        <ElTableColumn align="center" prop="stable_id" label="AVD编号" width="180" sortable="custom" />
-        <ElTableColumn align="center" prop="title" label="漏洞名称" min-width="320" sortable="custom">
-          <template #default="{ row }">
-            <ElTooltip :content="row.title" placement="top" :show-after="200">
-              <ElLink class="max-w-full" type="primary" :href="row.url" target="_blank" rel="noopener noreferrer">
-                <span class="block min-w-0 truncate">{{ row.title }}</span>
-              </ElLink>
-            </ElTooltip>
-          </template>
-        </ElTableColumn>
-        <ElTableColumn align="center" prop="category" label="漏洞类型" min-width="220" sortable="custom">
-          <template #default="{ row }">
-            <ElTooltip :content="row.category" placement="top" :show-after="200">
-              <span class="block truncate">{{ row.category }}</span>
-            </ElTooltip>
-          </template>
-        </ElTableColumn>
-        <ElTableColumn align="center" prop="source_status" label="漏洞状态" min-width="160" sortable="custom">
-          <template #default="{ row }">
-            <ElTooltip :content="advisoryStatusLabel(row.source_status)" placement="top" :show-after="200">
-              <span class="block truncate">{{ advisoryStatusLabel(row.source_status) }}</span>
-            </ElTooltip>
-          </template>
-        </ElTableColumn>
-        <ElTableColumn align="center" prop="published" label="披露时间" width="140" sortable="custom" />
-      </ElTable>
-      <ElPagination
-        v-if="total"
-        :current-page="page"
-        :page-size="pageSize"
-        :total="total"
-        :page-sizes="[10, 15, 20, 25, 30]"
-        class="mt-16px justify-end"
-        layout="total, sizes, prev, pager, next"
-        @current-change="handlePageChange"
-        @size-change="handlePageSizeChange"
-      />
+      <div class="h-[calc(100%-52px)]">
+        <ElTable
+          ref="advisoryTableRef"
+          v-loading="loading"
+          height="100%"
+          border
+          class="sm:h-full"
+          :data="advisories"
+          :default-sort="DEFAULT_ADVISORY_SORT"
+          @sort-change="handleAdvisorySortChange"
+        >
+          <ElTableColumn
+            v-if="isAdvisoryColumnVisible('stable_id')"
+            align="center"
+            prop="stable_id"
+            :label="$t('page.monitoring.security.advisoryId')"
+            width="180"
+            sortable="custom"
+          />
+          <ElTableColumn
+            v-if="isAdvisoryColumnVisible('title')"
+            align="center"
+            prop="title"
+            :label="$t('page.monitoring.security.advisoryName')"
+            min-width="320"
+            sortable="custom"
+          >
+            <template #default="{ row }">
+              <ElTooltip :content="row.title" placement="top" :show-after="200">
+                <ElLink class="max-w-full" type="primary" :href="row.url" target="_blank" rel="noopener noreferrer">
+                  <span class="block min-w-0 truncate">{{ row.title }}</span>
+                </ElLink>
+              </ElTooltip>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            v-if="isAdvisoryColumnVisible('category')"
+            align="center"
+            prop="category"
+            :label="$t('page.monitoring.security.advisoryCategory')"
+            min-width="220"
+            sortable="custom"
+          >
+            <template #default="{ row }">
+              <ElTooltip :content="row.category" placement="top" :show-after="200">
+                <span class="block truncate">{{ row.category }}</span>
+              </ElTooltip>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            v-if="isAdvisoryColumnVisible('source_status')"
+            align="center"
+            prop="source_status"
+            :label="$t('page.monitoring.security.advisoryStatus')"
+            min-width="160"
+            sortable="custom"
+          >
+            <template #default="{ row }">
+              <ElTooltip :content="advisoryStatusLabel(row.source_status)" placement="top" :show-after="200">
+                <span class="block truncate">{{ advisoryStatusLabel(row.source_status) }}</span>
+              </ElTooltip>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            v-if="isAdvisoryColumnVisible('published')"
+            align="center"
+            prop="published"
+            :label="$t('page.monitoring.security.publishedAt')"
+            width="140"
+            sortable="custom"
+          />
+        </ElTable>
+      </div>
+      <div class="mt-20px flex justify-end">
+        <ElPagination
+          v-if="total"
+          :current-page="page"
+          :page-size="pageSize"
+          :total="total"
+          :page-sizes="[10, 20, 50, 100]"
+          layout="total,prev,pager,next,sizes"
+          @current-change="handlePageChange"
+          @size-change="handlePageSizeChange"
+        />
+      </div>
     </ElCard>
-    <ElDrawer v-model="historyDrawer" title="最近 30 次采集记录" size="70%" direction="rtl">
-      <ElTable :data="collections" border>
-        <ElTableColumn prop="id" label="记录" width="90" align="center" />
-        <ElTableColumn prop="subscription" label="订阅 ID" width="100" align="center" />
-        <ElTableColumn align="center" label="采集状态" width="130">
+    <ElDrawer v-model="historyDrawer" :title="$t('page.monitoring.security.records')" size="70%" direction="rtl">
+      <ElTable :data="historyRows" border>
+        <ElTableColumn prop="id" :label="$t('page.monitoring.security.history.record')" width="90" align="center" />
+        <ElTableColumn
+          prop="subscription"
+          :label="$t('page.monitoring.security.history.subscriptionId')"
+          width="100"
+          align="center"
+        />
+        <ElTableColumn align="center" :label="$t('page.monitoring.security.history.status')" width="130">
           <template #default="{ row }">{{ statusLabel(row.status) }}</template>
         </ElTableColumn>
-        <ElTableColumn prop="count" label="采集公告数" width="130" align="center" />
-        <ElTableColumn prop="notifications" label="进入通知队列数" width="160" align="center" />
-        <ElTableColumn align="center" prop="error" label="失败原因" min-width="220" show-overflow-tooltip />
-        <ElTableColumn align="center" prop="created_at" label="提交时间" min-width="200" />
+        <ElTableColumn prop="count" :label="$t('page.monitoring.security.history.count')" width="130" align="center" />
+        <ElTableColumn
+          prop="notifications"
+          :label="$t('page.monitoring.security.history.notifications')"
+          width="160"
+          align="center"
+        />
+        <ElTableColumn
+          align="center"
+          prop="error"
+          :label="$t('page.monitoring.security.history.error')"
+          min-width="220"
+          show-overflow-tooltip
+        />
+        <ElTableColumn
+          align="center"
+          prop="created_at"
+          :label="$t('page.monitoring.security.history.createdAt')"
+          min-width="200"
+        />
       </ElTable>
-      <p class="mt-12px">进入通知队列不等于发送成功；实际发送及重试结果请在通知发送记录中查看。</p>
+      <div class="mt-20px flex justify-end">
+        <ElPagination
+          v-if="historyTotal"
+          v-model:current-page="historyPage"
+          v-model:page-size="historyPageSize"
+          :total="historyTotal"
+          :page-sizes="[10, 20, 50, 100]"
+          layout="total,prev,pager,next,sizes"
+          @current-change="loadHistory"
+          @size-change="handleHistorySizeChange"
+        />
+      </div>
+      <p class="mt-12px">{{ $t('page.monitoring.security.recordsNote') }}</p>
     </ElDrawer>
-    <ElDialog v-model="dialog" :title="editId ? '编辑漏洞订阅' : '新增漏洞订阅'" width="600px">
+    <ElDialog
+      v-model="dialog"
+      :title="$t(editId ? 'page.monitoring.security.form.editTitle' : 'page.monitoring.security.form.addTitle')"
+      width="600px"
+    >
       <ElForm label-width="130px" label-suffix="：" require-asterisk-position="left">
-        <ElFormItem label="名称" required><ElInput v-model="form.name" maxlength="128" /></ElFormItem>
-        <ElFormItem label="固定官方来源">阿里云 AVD（https://avd.aliyun.com/）</ElFormItem>
-        <ElFormItem label="启用周期订阅">
+        <ElFormItem :label="$t('page.monitoring.security.form.name')" required>
+          <ElInput v-model="form.name" maxlength="128" />
+        </ElFormItem>
+        <ElFormItem :label="$t('page.monitoring.security.form.source')">
+          {{ $t('page.monitoring.security.form.sourceValue') }}
+        </ElFormItem>
+        <ElFormItem :label="$t('page.monitoring.security.form.enabled')">
           <ElSwitch v-model="form.enabled" :disabled="!hasAuth('security.subscription:collect') && !form.enabled" />
         </ElFormItem>
-        <ElFormItem label="采集间隔">
+        <ElFormItem :label="$t('page.monitoring.security.form.interval')">
           <ElInputNumber v-model="form.interval_minutes" :min="5" :max="10080" />
-          <span class="ml-8px">分钟</span>
+          <span class="ml-8px">{{ $t('page.monitoring.security.form.intervalUnit') }}</span>
         </ElFormItem>
-        <ElFormItem label="关键词">
-          <ElInput v-model="keywords" placeholder="逗号分隔；留空匹配全部，多个词任一匹配" />
+        <ElFormItem :label="$t('page.monitoring.security.form.keywords')">
+          <ElInput v-model="keywords" :placeholder="$t('page.monitoring.security.form.keywordsPlaceholder')" />
         </ElFormItem>
-        <ElFormItem label="严重程度">
-          <ElSelect v-model="form.severities" multiple placeholder="留空匹配全部">
+        <ElFormItem :label="$t('page.monitoring.security.form.severities')">
+          <ElSelect
+            v-model="form.severities"
+            multiple
+            :placeholder="$t('page.monitoring.security.form.severitiesPlaceholder')"
+          >
             <ElOption v-for="item in severityOptions" :key="item.value" :label="item.label" :value="item.value" />
           </ElSelect>
         </ElFormItem>
-        <ElFormItem label="通知模板" :required="form.enabled">
-          <ElSelect v-model="form.templateId" clearable placeholder="选择已有通知模板">
+        <ElFormItem :label="$t('page.monitoring.security.form.template')" :required="form.enabled">
+          <ElSelect
+            v-model="form.templateId"
+            clearable
+            :placeholder="$t('page.monitoring.security.form.templatePlaceholder')"
+          >
             <ElOption v-for="item in templates" :key="item.id" :label="item.name" :value="item.id" />
           </ElSelect>
         </ElFormItem>
-        <ElFormItem label="接收人">
-          <ElInput v-model="form.receivers" placeholder="留空使用模板接收人" maxlength="1024" />
+        <ElFormItem :label="$t('page.monitoring.security.form.receivers')">
+          <ElInput
+            v-model="form.receivers"
+            :placeholder="$t('page.monitoring.security.form.receiversPlaceholder')"
+            maxlength="1024"
+          />
         </ElFormItem>
       </ElForm>
       <p
         v-if="!editId && hasAuth('security.subscription:collect')"
         class="text-12px text-[var(--el-text-color-secondary)]"
       >
-        新增订阅保存后会立即采集一次基线公告；启用周期订阅后按采集间隔自动检查新公告。
+        {{ $t('page.monitoring.security.form.createHint') }}
       </p>
       <template #footer>
-        <ElButton @click="dialog = false">取消</ElButton>
-        <ElButton type="primary" :loading="saving" @click="save">保存</ElButton>
+        <ElButton @click="dialog = false">{{ $t('common.cancel') }}</ElButton>
+        <ElButton type="primary" :loading="saving" @click="save">
+          {{ $t('page.monitoring.security.form.save') }}
+        </ElButton>
       </template>
     </ElDialog>
   </div>

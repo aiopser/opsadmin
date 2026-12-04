@@ -193,6 +193,11 @@ def test_kv_write_and_delete_guardrails():
         session.return_value.request.return_value.json = lambda: False
         with pytest.raises(ConsulError, match="ACL"):
             client.kv_write("denied", "x")
+        with pytest.raises(ConsulError, match="重新读取"):
+            client.kv_write("NBA/host_rules", "groups: []\n", modify_index=42)
+        request = session.return_value.request.call_args
+        assert request.kwargs["params"]["cas"] == 42
+        assert request.kwargs["data"] == "groups: []\n"
 
 
 @pytest.fixture
@@ -268,6 +273,34 @@ def test_deploy_script_and_source_version_requires_execution_risk_permission():
     assert version.command.risk_level == CommandAtom.RiskLevel.HIGH
     assert version.command.status == CommandAtom.Status.PUBLISHED
     assert ensure_deploy_source_version(script).pk == version.pk
+
+
+@pytest.mark.django_db
+def test_template_rule_link_round_trip(template_host):
+    from apps.consul.serializers import ConsulTemplateFileSerializer
+
+    connection = ConsulConnection.objects.create(
+        name="NBA Consul", endpoint="https://consul.example:8501"
+    )
+    payload = {
+        "name": "NBA 主机告警",
+        "host": template_host.pk,
+        "path": "/usr/local/consul-template/template/nbaHostMonitor.ctmpl",
+        "content": '{{key "NBA/host_rules"}}',
+        "kv_connection": connection.pk,
+        "kv_key": "NBA/host_rules",
+        "rendered_path": "/usr/local/prometheus/rules/nbaHostRules.yml",
+        "reload_target": "本机 Prometheus · 9090",
+    }
+    serializer = ConsulTemplateFileSerializer(data=payload)
+    assert serializer.is_valid(), serializer.errors
+    row = serializer.save()
+    assert serializer.data["kv_connection_name"] == "NBA Consul"
+    assert serializer.data["kv_key"] == payload["kv_key"]
+    assert serializer.data["rendered_path"] == payload["rendered_path"]
+    assert serializer.data["reload_target"] == payload["reload_target"]
+    invalid = ConsulTemplateFileSerializer(row, data={"kv_key": "NBA/"}, partial=True)
+    assert not invalid.is_valid()
 
 
 @pytest.mark.django_db

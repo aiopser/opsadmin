@@ -36,6 +36,7 @@ export function setupAppVersionNotification() {
     // Show update notification
     const n = ElNotification!({
       duration: 0,
+      customClass: 'app-notification app-notification--info',
       title: $t('system.updateTitle'),
       message: h('div', {}, [
         h('p', {}, $t('system.updateContent')),
